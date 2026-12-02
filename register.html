@@ -81,7 +81,12 @@ const EMAILJS = {serviceId: '', templateId: '', publicKey: ''};
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let REGCFG = {}; const maxPlayers = () => +REGCFG.maxPlayers || 0;
+let MYREQ = null, unsubReq = null;
+let REGCFG = {}, TID = null, IDXD = {}, MYREGS = [], LASTREG = null;
+const LEGACY_TID = 'main';
+const regTidOf = x => (x && x.tid) || LEGACY_TID;
+const maxPlayers = () => { const m = REGCFG.max || {}; return +(TID && m[TID] != null ? m[TID] : REGCFG.maxPlayers) || 0; };
+const regOpen = () => !!TID && REGCFG.open !== false && (REGCFG.openFor ? REGCFG.openFor === TID : true);
 let db, auth, USER = null, REG, RULES = {}, TNAME = 'Tournament', mode = 'request', unsub = null;
 const splitPlayer = s => { const m = String(s).match(/^\s*(\d+)\s+(.*)$/); return m ? [m[1], m[2]] : ['', String(s)]; };
 const showModal = html => { $('mbox').innerHTML = html; $('modal').classList.remove('hidden'); };
@@ -90,26 +95,38 @@ const closeModal = () => $('modal').classList.add('hidden');
 function init(){
   if (!window.firebase || firebaseConfig.apiKey.startsWith('PASTE')){ $('view').innerHTML = '<div class="card err">Registration is not available yet: the Firebase settings are missing in register.html.</div>'; return; }
   firebase.initializeApp(firebaseConfig); db = firebase.firestore(); auth = firebase.auth();
-  db.doc('settings/reg').onSnapshot(s => { REGCFG = s.exists ? s.data() : {}; draw(); }, () => {});
-  db.doc('settings/rules').onSnapshot(s => { RULES = s.exists ? s.data() : {}; renderRules(); draw(); }, () => { $('rulesBox').textContent = 'Could not load the rules.'; });
   let unT = null;
-  db.doc('tournaments/_index').onSnapshot(s => {
-    const d = s.exists ? s.data() : {}, cur = d.current || 'main';
+  const pickT = () => {
+    const tid = REGCFG.openFor || IDXD.current || LEGACY_TID;
+    if (tid === TID) return draw();
+    TID = tid; pickReg();
     if (unT) unT();
-    unT = db.collection('tournaments').doc(cur).onSnapshot(t => {
-      const e = (d.list || []).find(x => x.id === cur);
-      TNAME = (t.exists && t.data().name) || (e && e.name) || 'Tournament'; setTitle();
+    unT = db.collection('tournaments').doc(tid).onSnapshot(t => {
+      const e = (IDXD.list || []).find(x => x.id === tid);
+      TNAME = (t.exists && t.data().name) || (e && e.name) || 'Tournament'; setTitle(); draw();
     }, () => {});
-  }, () => {});
+  };
+  db.doc('settings/reg').onSnapshot(s => { REGCFG = s.exists ? s.data() : {}; pickT(); }, () => pickT());
+  db.doc('settings/rules').onSnapshot(s => { RULES = s.exists ? s.data() : {}; renderRules(); draw(); }, () => { $('rulesBox').textContent = 'Could not load the rules.'; });
+  db.doc('tournaments/_index').onSnapshot(s => { IDXD = s.exists ? s.data() : {}; pickT(); }, () => pickT());
   auth.onAuthStateChanged(u => {
     USER = u; if (unsub){ unsub(); unsub = null; } REG = undefined;
     $('signOutLnk').classList.toggle('hidden', !u);
     if (u){
-      unsub = db.collection('registrations').doc(u.email.toLowerCase()).onSnapshot(s => { REG = s.exists ? {id: s.id, ...s.data()} : null; draw(); },
-        () => { REG = null; draw(); });
+      unsub = db.collection('registrations').where('email', '==', u.email.toLowerCase()).onSnapshot(s => {
+        MYREGS = []; s.forEach(d => MYREGS.push({id: d.id, ...d.data()})); pickReg();
+      }, () => { MYREGS = []; REG = null; draw(); });
     }
     draw();
   });
+}
+// this tournament's registration (+ the manager's latest one from an earlier tournament, to pre-fill)
+function pickReg(){
+  if (!USER){ REG = undefined; return draw(); }
+  REG = MYREGS.find(x => regTidOf(x) === TID) || null;
+  if (unsubReq){ unsubReq(); unsubReq = null; } MYREQ = null;
+  if (!REG && TID) unsubReq = db.collection('regRequests').doc(TID + '__' + USER.email.toLowerCase()).onSnapshot(s => { MYREQ = s.exists ? s.data() : null; draw(); }, () => {});
+    draw();
 }
 function setTitle(){ $('tName').textContent = TNAME; document.title = TNAME + ' – Team registration'; }
 function viewImg(i){ const im = (RULES.images || [])[i]; if (!im) return; document.getElementById('lbImg').src = im.data; document.getElementById('lightbox').classList.remove('hidden'); }
@@ -129,18 +146,41 @@ function drawSteps(n){
 }
 function draw(){
   const ae = document.activeElement; if (ae && $('view').contains(ae) && ['INPUT', 'TEXTAREA'].includes(ae.tagName) && ae.type !== 'checkbox') return;
+  if (!TID){ $('view').innerHTML = '<div class="card mut">Loading…</div>'; return; }
   if (!USER){ drawSteps(mode === 'request' ? 0 : 1); $('view').innerHTML = startHtml(); return; }
   if (REG === undefined){ $('view').innerHTML = '<div class="card mut">Loading your registration…</div>'; return; }
-  if (!REG){ drawSteps(1); $('view').innerHTML = `<div class="card"><h2>No registration found</h2>
-      <p>There is no team registration for <b>${esc(USER.email)}</b>. If you have not requested access yet, sign out and send a request first.</p>
-      <button class="sec" onclick="signOut()">Sign out</button></div>`; return; }
+  if (!REG){
+    drawSteps(1);
+    const pend = MYREQ && MYREQ.status === 'pending';
+    if (!regOpen()){
+      $('view').innerHTML = `<div class="card"><h2>Registration closed</h2>
+        <p>Registration for <b>${esc(TNAME)}</b> is not open at the moment.</p><button class="sec" onclick="signOut()">Sign out</button></div>`;
+    } else if (pend){
+      $('view').innerHTML = `<div class="card"><h2>Request sent</h2>
+        <p>Your access request for <b>${esc(TNAME)}</b> is waiting for the organizer. You will be able to fill in your team once it is approved.</p>
+        <button class="sec" onclick="signOut()">Sign out</button></div>`;
+    } else {
+      $('view').innerHTML = `<div class="card"><h2>Request access for ${esc(TNAME)}</h2>
+        <p class="mut">Access is given separately for each tournament. Earlier registrations do not carry over, so please send a new request for this tournament.</p>
+        <form onsubmit="sendRequest(event, true)">
+          <label>Team manager name<input id="rqName" autocomplete="name"></label>
+          <label>Email<input id="rqEmail" type="email" value="${esc(USER.email)}" disabled></label>
+          <label>Phone number<input id="rqPhone" type="tel" autocomplete="tel"></label>
+          <label>Team name <span class="mut">(optional)</span><input id="rqTeam"></label>
+          <div id="msg" class="hidden"></div>
+          <button type="submit" id="rqBtn" style="width:100%;margin-top:14px">📨 Request registration</button></form>
+        <p><button class="sec" onclick="signOut()">Sign out</button></p></div>`;
+    }
+    return;
+  }
   drawSteps(REG.status === 'approved' ? 4 : REG.status === 'submitted' ? 3 : 2);
   $('view').innerHTML = formHtml();
 }
 function startHtml(){
   return `<div class="card"><div class="tabs"><button class="${mode === 'request' ? 'on' : ''}" onclick="mode='request'; draw()">New team</button>
       <button class="${mode === 'login' ? 'on' : ''}" onclick="mode='login'; draw()">Already approved? Sign in</button></div>
-    ${mode === 'request' ? `<h2>Request registration</h2>
+    ${mode === 'request' && !regOpen() ? `<h2>Registration closed</h2><p>Registration for <b>${esc(TNAME)}</b> is not open at the moment. Please contact the organizer.</p>`
+    : mode === 'request' ? `<h2>Request registration for ${esc(TNAME)}</h2>
       <p class="mut">Send your details. When the organizer approves, you will receive an email to set your password (check your spam folder too).</p>
       <form onsubmit="sendRequest(event)">
         <label>Team manager name<input id="rqName" autocomplete="name"></label>
@@ -159,16 +199,17 @@ function startHtml(){
       <p style="text-align:center"><a href="#" onclick="forgot(event)">Forgot password / didn't get the email?</a></p>`}</div>`;
 }
 const msg = (t, ok) => { const m = $('msg'); if (m){ m.className = ok ? 'ok' : 'err'; m.textContent = t; } };
-async function sendRequest(e){
+async function sendRequest(e, signedIn){
   e.preventDefault();
-  const name = $('rqName').value.trim(), email = $('rqEmail').value.trim().toLowerCase(), phone = $('rqPhone').value.trim(), team = $('rqTeam').value.trim();
+  const name = $('rqName').value.trim(), email = (signedIn ? USER.email : $('rqEmail').value).trim().toLowerCase(), phone = $('rqPhone').value.trim(), team = $('rqTeam').value.trim();
   if (!name) return msg('Enter your name.');
   if (!/^\S+@\S+\.\S+$/.test(email)) return msg('Enter a valid email address.');
   if (!/^[+\d][\d\s\-()]{6,}$/.test(phone)) return msg('Enter a valid phone number.');
   $('rqBtn').disabled = true;
   try {
-    await db.collection('regRequests').doc(email).set({name, email, phone, team, status: 'pending', at: Date.now()});
-    ['rqName', 'rqEmail', 'rqPhone', 'rqTeam'].forEach(i => $(i).value = '');
+    if (!regOpen()) return msg('Registration is closed.');
+    await db.collection('regRequests').doc(TID + '__' + email).set({tid: TID, name, email, phone, team, status: 'pending', at: Date.now()});
+    ['rqName', 'rqEmail', 'rqPhone', 'rqTeam'].forEach(i => { if ($(i) && !$(i).disabled) $(i).value = ''; });
     msg('✅ Request sent. You will get an email to set your password once the organizer approves it.', true);
   } catch(err){ msg(err.code === 'permission-denied' ? 'A request for this email already exists. Please wait for the organizer to review it.' : 'Could not send the request: ' + err.message); }
   finally { $('rqBtn').disabled = false; }
@@ -199,7 +240,7 @@ function addP(){
 }
 function plCount(){ const el = $('plCnt'); if (el) el.textContent = $('rgP').querySelectorAll('tr.prow').length + (maxPlayers() ? ' / ' + maxPlayers() : '') + ' players'; }
 function formHtml(){
-  const r = REG, locked = r.status === 'submitted' || r.status === 'approved';
+  const r = REG, locked = r.status === 'submitted' || r.status === 'approved' || (!regOpen() && r.status !== 'rejected');
   const players = r.players && r.players.length ? r.players : Array(Math.min(5, maxPlayers() || 5)).fill('');
   const acked = !!r.ack && (r.ackV || 0) === rulesVer();
   const badge = {draft: '<span class="badge">📝 Draft</span>', submitted: '<span class="badge b-sub">⏳ Waiting for organizer approval</span>',
@@ -208,7 +249,8 @@ function formHtml(){
       ${r.status === 'rejected' && r.note ? `<div class="err">Organizer's note: ${esc(r.note)}</div>` : ''}
       ${r.status === 'submitted' ? '<p class="mut">Your registration is with the organizer. You can edit it again only if changes are requested.</p>' : ''}
       ${r.status === 'approved' ? '<p>🎉 Your team is registered. You can update your squad later from the tournament app (sign in there with the same email and password).</p>' : ''}
-      <p class="mut">Team manager: <b>${esc(r.name)}</b> · ${esc(r.email || r.id)} · ${esc(r.phone || '')}</p>
+      ${!regOpen() && r.status === 'draft' ? '<div class="err">Registration for this tournament is closed, so the form can no longer be changed.</div>' : ''}
+      <p class="mut">Tournament: <b>${esc(TNAME)}</b> · Team manager: <b>${esc(r.name)}</b> · ${esc(r.email || r.id)} · ${esc(r.phone || '')}</p>
       <label>Team name<input id="rgTeam" value="${esc(r.team || '')}" ${locked ? 'disabled' : ''}></label></div>
     <div class="card"><h2>👥 Players <span class="badge" id="plCnt">${players.filter(Boolean).length}${maxPlayers() ? ' / ' + maxPlayers() : ''} players</span></h2>${maxPlayers() ? `<p class="mut">Maximum ${maxPlayers()} players. Enter each player's jersey number and name.</p>` : '<p class="mut">Enter each player\'s jersey number and name.</p>'}
       <table id="rgP"><tr><th style="width:40px">#</th><th>Jersey No.</th><th>Player name</th>${locked ? '' : '<th></th>'}</tr>
