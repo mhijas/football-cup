@@ -239,6 +239,10 @@ body.nosel,body.nosel *{user-select:none!important;-webkit-user-select:none!impo
 .regRev{background:#f7f8fc!important;margin:10px 0}
 .pdfLink{font-weight:600;color:var(--acc)}
 body:not(.is-admin) .admin-only{display:none!important}
+.ruleImg{display:block;max-width:100%;border-radius:10px;border:1px solid var(--line);margin:0 0 12px}
+.ruleThumbs{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0}
+.ruleThumbs div{position:relative}.ruleThumbs img{width:110px;height:110px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.ruleThumbs button{position:absolute;top:4px;right:4px}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -262,7 +266,8 @@ body:not(.is-admin) .admin-only{display:none!important}
   <button data-tab="poster"><i>🌍</i>Full fixture</button>
   <button data-tab="history"><i>🗄️</i>History</button>
   <div class="navsec admin-only">Organizer</div>
-  <button class="admin-only" data-tab="setup"><i>🗂️</i>Organizer page <span id="regBadge"></span></button>
+  <button class="admin-only" data-tab="setup"><i>🗂️</i>Organizer page</button>
+  <button class="admin-only" data-tab="teamreg"><i>📝</i>Team registration <span id="regBadge"></span></button>
   <div class="navsec">User</div>
   <button id="loginBtn">🔐 Login</button>
 </nav>
@@ -299,23 +304,12 @@ body:not(.is-admin) .admin-only{display:none!important}
       <div id="fxPreview"></div>
     </div>
     <div class="card admin-only">
-      <h2>📝 Team registrations</h2>
-      <p class="mut">Team managers register on a separate page: <a id="regLink" href="register.html" target="_blank">register.html</a>
-        <button class="sec mini" onclick="navigator.clipboard.writeText($('regLink').href).then(() => alert('Registration link copied:\n' + $('regLink').href))">📋 Copy link</button></p>
-      <div id="regAdmin"></div>
-    </div>
-    <div class="card admin-only">
       <h2>🏟️ Tournaments</h2>
       <div id="tournAdmin"></div>
     </div>
     <div class="card admin-only">
       <h2>👤 Organizers</h2>
       <div id="adminsView"></div>
-    </div>
-    <div class="card">
-      <h2>Team managers</h2>
-      <p class="mut">Team managers can log in and edit only their own team's squad. First create their login in Firebase (Authentication → Users → Add user), then add their email here.</p>
-      <div id="rolesView"></div>
     </div>
     <div class="card">
       <h2>3. Publish / backup</h2>
@@ -341,6 +335,16 @@ body:not(.is-admin) .admin-only{display:none!important}
       </form>
       <p style="text-align:center"><a href="#" id="lgForgot" onclick="forgotPw(event)">Forgot password?</a></p>
             <p style="text-align:center"><a href="#" onclick="event.preventDefault(); showTab('home')">← Back to home</a></p>
+    </div>
+  </section>
+
+  <!-- TEAM REGISTRATION (organizer) -->
+  <section id="tab-teamreg" class="hidden admin-only">
+    <div class="card admin-only">
+      <h2>📝 Team registration</h2>
+      <p class="mut">Team managers register on a separate page: <a id="regLink" href="register.html" target="_blank">register.html</a>
+        <button class="sec mini" onclick="navigator.clipboard.writeText($('regLink').href).then(() => alert('Registration link copied:\n' + $('regLink').href))">📋 Copy link</button></p>
+      <div id="regAdmin"></div>
     </div>
   </section>
 
@@ -814,7 +818,7 @@ function render(){
   $('loginBtn').textContent = (isAdmin || role) ? '🚪 Log out' : '🔐 Login';
   document.body.classList.toggle('is-admin', !!isAdmin);
   document.querySelectorAll('.admin-only').forEach(e => e.classList.toggle('hidden', !isAdmin));
-  if (!isAdmin && !$('tab-setup').classList.contains('hidden')) showTab('home');
+  if (!isAdmin && (!$('tab-setup').classList.contains('hidden') || !$('tab-teamreg').classList.contains('hidden'))) showTab('home');
   $('tName').value = S.name; $('nQual').value = S.qualifiers;
   if (S.sched && document.activeElement?.closest?.('#tab-setup') == null){ $('sDays').value = S.sched.days; $('sDate').value = S.sched.date; $('sTime').value = S.sched.time; $('sSlot').value = S.sched.slot; }
   if (S.teams.length && !document.querySelector('.tn')){ $('nTeams').value = S.teams.length; $('nGroups').value = S.groups.length; $('buildRows').onclick(); }
@@ -1230,7 +1234,7 @@ async function delAdmin(email){
 /* ---------- team manager accounts (admin) ---------- */
 async function loadRoles(){
   if (!online) return;
-  try { const s = await db.collection('roles').get(); ROLES = []; s.forEach(d => ROLES.push({email: d.id, ...d.data()})); renderRoles(); } catch(e){ console.warn(e); }
+  try { const s = await db.collection('roles').get(); ROLES = []; s.forEach(d => ROLES.push({email: d.id, ...d.data()})); renderRoles(); renderRegAdmin(); } catch(e){ console.warn(e); }
 }
 function renderRoles(){
   const el = $('rolesView'); if (!el) return;
@@ -1433,9 +1437,9 @@ function resetOrder(){ if (!confirm('Go back to the automatic match order?')) re
 function renderFixtures(){
   const el = $('fixturesView');
   if (document.activeElement && el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
-  $('fxNote').innerHTML = isAdmin ? `Full match schedule in order of play. As organizer you can change kick-off date/time and venue.
+  $('fxNote').innerHTML = isAdmin ? `Full match schedule in order of play. As organizer you can change the kick-off date and time.
      <p style="margin:8px 0 0"><button class="${orderMode ? '' : 'sec'}" onclick="orderMode=!orderMode; renderFixtures()">${orderMode ? '✅ Done reordering' : '🔀 Override match order'}</button>
-     ${(S.order || []).length ? '<button class="sec mini" onclick="resetOrder()">Reset order</button>' : ''} <button class="sec mini" onclick="resetSched()">Reset times & venues</button></p>
+     ${(S.order || []).length ? '<button class="sec mini" onclick="resetOrder()">Reset order</button>' : ''} <button class="sec mini" onclick="resetSched()">Reset times</button></p>
      ${orderMode ? '<p class="mut">Press and hold the ⠿ handle on the left of a match and drag it to its new place. Group and knockout matches are reordered separately; knockout always follows the group stage.</p>' : ''}` : 'Full match schedule in order of play. Tap a match for details.';
   if (!S.groups.length){ el.innerHTML = '<div class="card mut">No fixtures yet.</div>'; return; }
   if (window.__drag) return;
@@ -1454,8 +1458,8 @@ function renderFixtures(){
     if (dk !== last){ if (last) html += '</div>'; html += `<div class="card"><h3 class="dayh">${m.when.toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'})}</h3>`; last = dk; }
     const mv = '';
     const sched = isAdmin && !orderMode
-      ? `<input type="datetime-local" value="${toLocalInput(m.when)}" onchange="setSched('${m.key}','when',this.value)"> <input placeholder="Venue / pitch" value="${esc(m.venue)}" onchange="setSched('${m.key}','venue',this.value)" style="width:150px">`
-      : `<b>🕒 ${m.when.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}</b>${m.venue ? ' · 📍 ' + esc(m.venue) : ''}`;
+      ? `<input type="datetime-local" value="${toLocalInput(m.when)}" onchange="setSched('${m.key}','when',this.value)">`
+      : `<b>🕒 ${m.when.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}</b>`;
     const pen = m.ph != null && m.pa != null && m.hs === m.as ? ` <span class="mut">(pens ${m.ph}–${m.pa})</span>` : '';
     const score = `<b class="fxscore">${m.hs ?? '–'} : ${m.as ?? '–'}</b>${pen}`;
     html += `<div class="fx"><div class="fxmeta"><span class="badge mno">#${m.no}</span> <span class="badge">${esc(m.stage)}</span> ${m.live ? '<span class="badge admin">LIVE</span>' : ''} ${mv} ${sched}</div>
@@ -1589,8 +1593,9 @@ function regListen(){
 const statusBadge = s => ({draft: '<span class="badge">📝 Draft</span>', submitted: '<span class="badge admin">⏳ Waiting for approval</span>',
   approved: '<span class="badge ok">✅ Approved</span>', rejected: '<span class="badge bad">✏️ Changes requested</span>'}[s || 'draft']);
 function rulesHtml(){
-  if (!RULES.text && !RULES.pdf) return '<p class="mut">The organizer has not published the match rules yet.</p>';
-  return `${RULES.text ? `<div class="rulesText">${esc(RULES.text).replace(/\n/g, '<br>')}</div>` : ''}
+  const imgs = RULES.images || [];
+  if (!RULES.text && !RULES.pdf && !imgs.length) return '<p class="mut">The organizer has not published the match rules yet.</p>';
+  return `${imgs.map(im => `<a href="${im.data}" target="_blank"><img class="ruleImg" src="${im.data}" alt="${esc(im.name || 'Match rules')}"></a>`).join('')}${RULES.text ? `<div class="rulesText">${esc(RULES.text).replace(/\n/g, '<br>')}</div>` : ''}
     ${RULES.pdf ? `<p><a class="pdfLink" href="${RULES.pdf}" download="${esc(RULES.pdfName || 'match-rules.pdf')}">📄 Download ${esc(RULES.pdfName || 'match rules (PDF)')}</a></p>` : ''}
     ${RULES.updated ? `<p class="mut">Last updated ${new Date(RULES.updated).toLocaleString()}</p>` : ''}`;
 }
@@ -1607,7 +1612,7 @@ function renderRegister(){
   if (!online){ el.innerHTML = '<div class="card mut">Team registration needs the online database (Firebase) to be set up.</div>'; return; }
   if (isAdmin){
     el.innerHTML = `<div class="card"><h2>📝 Team registration</h2><p class="mut">You are signed in as organizer. Approve requests and registrations on the
-      <a href="#" onclick="event.preventDefault(); showTab('setup')">Organizer page</a>. Team managers see the registration form here.</p></div>` + rulesCard;
+      <a href="#" onclick="event.preventDefault(); showTab('teamreg')">Team registration</a> page. Team managers see the registration form here.</p></div>` + rulesCard;
     return;
   }
   if (role === 'manager'){ el.innerHTML = managerRegHtml(); return; }
@@ -1676,7 +1681,7 @@ async function saveReg(submit){
   if (submit){
     if (!team) return alert('Enter your team name.');
     if (!players.length) return alert('Add at least one player.');
-    if (!RULES.text && !RULES.pdf) return alert('The organizer has not published the match rules yet. Save a draft and submit once the rules are available.');
+    if (!RULES.text && !RULES.pdf && !(RULES.images || []).length) return alert('The organizer has not published the match rules yet. Save a draft and submit once the rules are available.');
     if (!ack) return alert('Please read the match rules and tick the box to accept them.');
     if (!confirm('Submit your registration to the organizer? You cannot change it while it is being reviewed.')) return;
   }
@@ -1754,16 +1759,61 @@ function renderRegAdmin(){
       <p class="mut">Approving creates the team manager's login and emails them a link to set their password.</p>` : '<p class="mut">No new requests.</p>'}
     <h3>2. Registrations to review ${subm.length ? `<span class="badge admin">${subm.length}</span>` : ''}</h3>
     ${subm.length ? subm.map(card).join('') : '<p class="mut">Nothing to review.</p>'}
-    <h3>3. All registered team managers</h3>
-    ${rest.length ? `<table><tr><th>Team</th><th>Manager</th><th>Email</th><th>Phone</th><th>Status</th><th></th></tr>${rest.map(r => `<tr>
-        <td>${esc(r.team || '–')}</td><td>${esc(r.name)}</td><td>${esc(r.id)}</td><td>${esc(r.phone || '')}</td><td>${statusBadge(r.status)}</td>
-        <td style="white-space:nowrap">${r.submittedAt ? `<button class="sec mini" onclick="printReg(regById('${esc(r.id)}'))">📄</button> ` : ''}<button class="sec mini" onclick="resendReset('${esc(r.id)}')">Resend password email</button></td></tr>`).join('')}</table>` : '<p class="mut">None yet.</p>'}
+    <h3>3. Team managers</h3>
+    ${mgrTable(rest)}
     <h3>4. Match rules</h3>
     <p class="mut">Shown on the registration page. Team managers must accept them before submitting. If you change the rules, managers who have not been approved yet must accept them again.</p>
     <textarea id="rulesTxt" class="sqText" rows="8" placeholder="Type or paste the match rules here">${esc(RULES.text || '')}</textarea>
+    <p>Rule images (optional, JPG/PNG, up to 6 images): <input type="file" id="rulesImgs" accept="image/*" multiple></p>
+    ${(RULES.images || []).length ? `<div class="ruleThumbs">${RULES.images.map((im, i) => `<div><img src="${im.data}"><button class="danger mini" onclick="removeRuleImg(${i})">✕</button></div>`).join('')}</div>` : ''}
     <p>Rules PDF (optional, up to 650 KB): <input type="file" id="rulesPdf" accept="application/pdf">
       ${RULES.pdfName ? `<span class="badge">📄 ${esc(RULES.pdfName)}</span> <button class="sec mini" onclick="removeRulesPdf()">Remove PDF</button>` : ''}</p>
     <p><button onclick="saveRules()">📢 Publish rules</button></p>`;
+}
+function mgrTable(rest){
+  const rows = {};
+  rest.forEach(r => rows[r.id] = {email: r.id, name: r.name, phone: r.phone, reg: r});
+  ROLES.filter(x => x.role === 'manager' || x.role === 'disabled').forEach(x => {
+    rows[x.email] = Object.assign(rows[x.email] || {email: x.email}, {role: x.role, team: x.team});
+  });
+  REGS.filter(r => r.status === 'submitted').forEach(r => { if (rows[r.id]) delete rows[r.id]; });
+  const list = Object.values(rows).sort((a, b) => (a.role === 'disabled') - (b.role === 'disabled') || String(a.team || a.reg?.team || '').localeCompare(String(b.team || b.reg?.team || '')));
+  if (!list.length) return '<p class="mut">None yet.</p>';
+  return `<table><tr><th>Team</th><th>Manager</th><th>Email</th><th>Phone</th><th>Status</th><th></th></tr>${list.map(x => {
+    const team = x.team || (x.reg && x.reg.team) || '', dis = x.role === 'disabled', e = esc(x.email);
+    const st = dis ? '<span class="badge bad">🚫 Removed</span>' : x.reg ? statusBadge(x.reg.status) : '<span class="badge">Added directly</span>';
+    return `<tr class="${dis ? 'cleared' : ''}"><td>${esc(team || '–')}</td><td>${esc(x.name || '–')}</td><td>${e}</td><td>${esc(x.phone || '')}</td><td>${st}</td>
+      <td style="white-space:nowrap">${x.reg && x.reg.submittedAt ? `<button class="sec mini" title="Print form" onclick="printReg(regById('${e}'))">📄</button> ` : ''}
+        ${dis ? `<button class="sec mini" onclick="restoreMgr('${e}')">Restore</button>`
+              : `<button class="sec mini" onclick="changeMgrTeam('${e}')">Change team</button> <button class="sec mini" onclick="resendReset('${e}')">Password email</button> <button class="danger mini" onclick="removeMgr('${e}')">Remove</button>`}</td></tr>`;
+  }).join('')}</table>
+  <p class="mut">Remove blocks the manager's login (to delete it completely, also delete the user in Firebase → Authentication → Users). Change team links the manager to a different team, for example after a team is renamed.</p>`;
+}
+function changeMgrTeam(email){
+  const names = [...new Set(S.teams.map(t => t.name).concat(REGS.filter(r => r.status === 'approved' && r.team).map(r => r.team)))];
+  if (!names.length) return alert('There are no teams yet.');
+  const cur = (ROLES.find(r => r.email === email) || {}).team || '';
+  showModal(`<h2 style="text-align:center">Change team</h2><p class="mut" style="text-align:center">${esc(email)}</p>
+    <p style="text-align:center"><select id="cmTeam">${names.map(n => `<option ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></p>
+    <p style="text-align:center"><button onclick="saveMgrTeam('${esc(email)}')">Save</button> <button class="sec" onclick="closeModal()">Cancel</button></p>`);
+}
+async function saveMgrTeam(email){
+  const team = $('cmTeam').value, other = ROLES.find(r => r.role === 'manager' && r.team === team && r.email !== email);
+  if (other && !confirm(`${other.email} already manages ${team}. Both will be able to edit its squad. Continue?`)) return;
+  try {
+    await db.collection('roles').doc(email).set({role: 'manager', team});
+    if (regById(email)) await db.collection('registrations').doc(email).set({team}, {merge: true});
+    closeModal(); loadRoles();
+  } catch(e){ alert('Failed: ' + e.message); }
+}
+async function removeMgr(email){
+  if (!confirm(`Remove team manager ${email}? They will no longer be able to sign in.`)) return;
+  try { await db.collection('roles').doc(email).set({role: 'disabled', team: null}); loadRoles(); } catch(e){ alert('Failed: ' + e.message); }
+}
+async function restoreMgr(email){
+  const r = regById(email), team = r && r.status === 'approved' ? r.team : null;
+  if (!confirm(`Restore ${email} as team manager${team ? ' of ' + team : ''}?`)) return;
+  try { await db.collection('roles').doc(email).set({role: 'manager', team}); loadRoles(); if (!team) changeMgrTeam(email); } catch(e){ alert('Failed: ' + e.message); }
 }
 async function approveReq(id){
   const r = REQS.find(x => x.id === id); if (!r) return;
@@ -1812,16 +1862,46 @@ async function resendReset(id){
 }
 async function saveRules(){
   const text = $('rulesTxt').value.trim(), f = $('rulesPdf').files[0];
-  const data = {text, updated: Date.now(), pdf: RULES.pdf || null, pdfName: RULES.pdfName || null};
+  const data = {text, updated: Date.now(), pdf: RULES.pdf || null, pdfName: RULES.pdfName || null, images: (RULES.images || []).slice()};
+  const files = [...$('rulesImgs').files];
+  if (data.images.length + files.length > 6) return alert('Up to 6 rule images. Remove some first.');
+  for (const fl of files){
+    if (!fl.type.startsWith('image/')) return alert(fl.name + ' is not an image.');
+    data.images.push({name: fl.name, data: await shrinkImage(fl)});
+  }
   if (f){
     if (f.type !== 'application/pdf') return alert('Please choose a PDF file.');
     if (f.size > 650 * 1024) return alert('This PDF is too large (max 650 KB). Compress it, or paste the rules as text instead.');
     data.pdf = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(f); });
     data.pdfName = f.name;
   }
-  if (!data.text && !data.pdf) return alert('Add the rules text or a PDF first.');
+  if (!data.text && !data.pdf && !data.images.length) return alert('Add the rules text, images or a PDF first.');
+  const size = JSON.stringify(data).length;
+  if (size > 950000) return alert(`The rules are too large to save (${Math.round(size / 1024)} KB, limit about 900 KB). Use fewer images or a smaller PDF.`);
   try { document.activeElement && document.activeElement.blur && document.activeElement.blur(); await db.doc('settings/rules').set(data); alert('Match rules published.'); }
   catch(e){ alert('Publish failed: ' + e.message); }
+}
+// resize + compress an image so it fits in the database (max 1600px, JPEG)
+function shrinkImage(file){
+  return new Promise((res, rej) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      let q = 0.8, out = c.toDataURL('image/jpeg', q);
+      while (out.length > 220000 && q > 0.4){ q -= 0.1; out = c.toDataURL('image/jpeg', q); }
+      res(out);
+    };
+    img.onerror = () => rej(new Error('Could not read ' + file.name));
+    img.src = url;
+  });
+}
+async function removeRuleImg(i){
+  if (!confirm('Remove this rule image?')) return;
+  const images = (RULES.images || []).filter((_, j) => j !== i);
+  try { await db.doc('settings/rules').set({images, updated: Date.now()}, {merge: true}); } catch(e){ alert(e.message); }
 }
 async function removeRulesPdf(){
   if (!confirm('Remove the rules PDF?')) return;
@@ -2227,8 +2307,8 @@ async function sharePoster(){
 }
 
 /* ---------- tabs & data ---------- */
-function showTab(t){ if (t === 'setup' && !isAdmin) t = 'home';
-  ['home','login','fixtures','setup','groups','knockout','match','squads','team','history','poster','evlist','shoot','register'].forEach(x => $('tab-' + x).classList.toggle('hidden', x !== t));
+function showTab(t){ if ((t === 'setup' || t === 'teamreg') && !isAdmin) t = 'home';
+  ['home','login','fixtures','setup','groups','knockout','match','squads','team','history','poster','evlist','shoot','register','teamreg'].forEach(x => $('tab-' + x).classList.toggle('hidden', x !== t));
   document.querySelectorAll('#sideNav [data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === t)); window.scrollTo(0, 0); if (t === 'poster') setTimeout(renderPoster, 0); }
 document.querySelectorAll('#sideNav [data-tab]').forEach(b => b.onclick = () => { showTab(b.dataset.tab); toggleMenu(false); });
 $('exportBtn').onclick = () => { const a = document.createElement('a');
