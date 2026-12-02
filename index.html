@@ -257,6 +257,11 @@ body:not(.is-admin) .admin-only{display:none!important}
   #regAdmin tr{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px;background:#fafbff}
   #regAdmin td{border:0;padding:3px 0;text-align:left!important}
 }
+#lightbox{position:fixed;inset:0;background:rgba(5,8,25,.88);z-index:200;display:flex;align-items:center;justify-content:center;padding:16px;cursor:zoom-out}
+#lightbox.hidden{display:none!important}
+#lightbox img{max-width:100%;max-height:100%;border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,.5);background:#fff}
+#lightbox .lbx{position:fixed;top:12px;right:16px;color:#fff;font-size:2rem;line-height:1;cursor:pointer}
+.ruleImg{cursor:zoom-in}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -1624,10 +1629,13 @@ function regListen(){
 }
 const statusBadge = s => ({draft: '<span class="badge">📝 Draft</span>', submitted: '<span class="badge admin">⏳ Waiting for approval</span>',
   approved: '<span class="badge ok">✅ Approved</span>', rejected: '<span class="badge bad">✏️ Changes requested</span>'}[s || 'draft']);
+function viewImg(i){ const im = (RULES.images || [])[i]; if (!im) return; document.getElementById('lbImg').src = im.data; document.getElementById('lightbox').classList.remove('hidden'); }
+function closeImg(){ document.getElementById('lightbox').classList.add('hidden'); document.getElementById('lbImg').removeAttribute('src'); }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeImg(); });
 function rulesHtml(){
   const imgs = RULES.images || [];
   if (!RULES.text && !RULES.pdf && !imgs.length) return '<p class="mut">The organizer has not published the match rules yet.</p>';
-  return `${imgs.map(im => `<a href="${im.data}" target="_blank"><img class="ruleImg" src="${im.data}" alt="${esc(im.name || 'Match rules')}"></a>`).join('')}${RULES.text ? `<div class="rulesText">${esc(RULES.text).replace(/\n/g, '<br>')}</div>` : ''}
+  return `${imgs.map((im, i) => `<img class="ruleImg" src="${im.data}" alt="${esc(im.name || 'Match rules')}" onclick="viewImg(${i})">`).join('')}${RULES.text ? `<div class="rulesText">${esc(RULES.text).replace(/\n/g, '<br>')}</div>` : ''}
     ${RULES.pdf ? `<p><a class="pdfLink" href="${RULES.pdf}" download="${esc(RULES.pdfName || 'match-rules.pdf')}">📄 Download ${esc(RULES.pdfName || 'match rules (PDF)')}</a></p>` : ''}
     ${RULES.updated ? `<p class="mut">Last updated ${new Date(RULES.updated).toLocaleString()}</p>` : ''}`;
 }
@@ -1754,7 +1762,8 @@ function printReg(r){
   const w = window.open('', '_blank'); if (!w) return alert('Please allow pop-ups to download the copy.');
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Registration - ${esc(r.team || '')}</title></head><body style="padding:24px">${regCopyHtml(r)}
     <p style="font-family:Arial;color:#888;font-size:12px;margin-top:20px">Use your browser's print option and choose "Save as PDF" to keep a copy.</p>
-    <script>setTimeout(function(){ print(); }, 400)<\/script></body></html>`);
+    <script>setTimeout(function(){ print(); }, 400)<\/script><div id="lightbox" class="hidden" onclick="closeImg()"><span class="lbx">✕</span><img id="lbImg" alt="Match rules"></div>
+</body></html>`);
   w.document.close();
 }
 async function emailCopy(r){
