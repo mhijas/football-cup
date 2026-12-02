@@ -280,6 +280,11 @@ body:not(.is-admin) .admin-only{display:none!important}
 .mcard .gl2{margin-top:6px}
 tr.tout td{opacity:.55}
 @media (max-width:700px){ .mgrid{grid-template-columns:1fr} .mtop .mtime{margin-left:0;width:100%} }
+.regbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#f3f2fd;border-radius:12px;padding:10px 12px;margin-bottom:6px}
+.regbar select{padding:6px 8px}
+.sqDel{margin-left:auto}
+.pvTeams{display:flex;flex-direction:column;gap:6px;margin:8px 0 12px}
+.pvx{color:#b42318;text-decoration:none;font-weight:700;margin-left:2px}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -315,7 +320,7 @@ tr.tout td{opacity:.55}
   <section id="tab-setup" class="hidden">
     <div class="card">
       <h2>🗂️ Organizer page</h2><h3>1. Tournament details</h3>
-      <p><label>Name <input id="tName" value="My Cup 2026"></label></p>
+      <p><label>Name <input id="tName" value="My Cup 2026" onchange="renameTournament(this.value)"></label> <span class="mut">Saved automatically. Used on every page, History and the registration page.</span></p>
       <p>
         <label>Number of teams <input id="nTeams" type="number" min="2" max="64" value="8" style="width:80px"></label>
         <label>Number of groups <input id="nGroups" type="number" min="1" max="16" value="2" style="width:80px"></label>
@@ -461,9 +466,14 @@ const DOC_PATH = 'tournaments/main';
    ===================================================================== */
 const ORGANIZERS = ['hijas_nassar@hotmail.com'];
 let ADMINLIST = [];
+const isOwnerUser = () => !!(isAdmin && online && auth && auth.currentUser && ORGANIZERS.includes(auth.currentUser.email.toLowerCase()));
 const LS_KEY = 'football_tournament_v1';
 let isAdmin = false, online = false, db = null, auth = null;
-let role = null, myTeam = null, SQ = {}, ROLES = [];
+let role = null, myTeam = null, SQ = {}, ROLES = [], MYROLE = {}, SQALL = [], regView = null;
+const LEGACY_TID = 'main';   // tournament that owned data created before per-tournament registration
+const regTidOf = r => (r && r.tid) || LEGACY_TID;
+const regEmail = r => (r.email || r.id || '').toLowerCase();
+function mgrTeamFor(tid){ const t = MYROLE.teams || {}; if (t[tid] != null) return t[tid]; return tid === LEGACY_TID && MYROLE.team && !Object.keys(t).length ? MYROLE.team : null; }
 const sqKey = name => String(name).replace(/[\/]/g, '-').trim();
 let S = blank();
 
@@ -490,6 +500,13 @@ function saveIdx(){
   if (online) return db.doc('tournaments/_index').set(clean).catch(e => alert('Save failed: ' + e.message));
   try { localStorage.setItem(LS_KEY + '_index', JSON.stringify(clean)); } catch(e){}
 }
+// squads belong to one tournament (old squads without a tournament belong to the first one)
+function applySQ(){
+  SQ = {};
+  SQALL.filter(x => x.team && !x.tid && TID === LEGACY_TID).forEach(x => SQ[x.team] = x.players || []);
+  SQALL.filter(x => x.team && x.tid === TID).forEach(x => SQ[x.team] = x.players || []);
+  if (online) S.squads = {...SQ};
+}
 function openTournament(id){
   TID = id; opened = true; currentMatch = null; currentTeam = null;
   const tr = $('teamRows'); if (tr) tr.innerHTML = '';
@@ -497,13 +514,26 @@ function openTournament(id){
   if (online){
     unsubDoc = db.collection('tournaments').doc(id).onSnapshot(snap => {
       S = snap.exists ? Object.assign(blank(), snap.data()) : blank();
-      if (!isArchived()) S.squads = Object.assign({}, S.squads || {}, SQ);
+      applySQ();
       safeRender();
     }, err => status('🔴 Database error: ' + err.message));
   } else {
     let l = null; try { l = localStorage.getItem(lsKey(id)); } catch(e){}
     S = l ? Object.assign(blank(), JSON.parse(l)) : blank(); safeRender();
   }
+}
+function renameTournament(v){
+  const name = v.trim(); if (!name) return alert('Enter a tournament name.');
+  if (isArchived()) return alert('This tournament is finished and read-only.');
+  S.name = name; save();
+  const e = ensureIdx(); e.name = name; saveIdx(); safeRender();
+}
+// keep the History / registration list name equal to the tournament's own name
+function syncIdxName(){
+  if (!isAdmin || !online || !S.name || isArchived()) return;
+  const e = idxEntry(TID);
+  if (e && e.name !== S.name){ e.name = S.name; saveIdx(); }
+  else if (!e && IDX.list.length){ ensureIdx(); saveIdx(); }
 }
 function ensureIdx(){
   let e = idxEntry(TID);
@@ -560,7 +590,7 @@ function renderTournAdmin(){
   el.innerHTML = `<p>Now editing: <b>${esc(S.name)}</b> ${fin ? '<span class="badge">🏁 Finished (read-only)</span>' : '<span class="badge admin">Active</span>'}</p>
     ${fin ? '' : `<p><button class="sec" onclick="finishTournament()">🏁 Mark as finished (move to History)</button></p>`}
     <p><input id="newTName" placeholder="New tournament name" style="width:240px"> <button onclick="startNewTournament()">➕ Start new tournament</button></p>
-    <p class="mut">Starting a new tournament moves the current one to History. Squads are kept by team name, so returning teams keep their players.</p>`;
+    <p class="mut">Starting a new tournament moves the current one to History. Teams, squads, registrations and team-manager access are separate for each tournament; returning teams must request access and register again.</p>`;
 }
 function renderArch(){
   const el = $('archBar'); if (!el) return;
@@ -577,7 +607,7 @@ async function load(){
       firebase.initializeApp(firebaseConfig);
       db = firebase.firestore(); auth = firebase.auth(); online = true;
       auth.onAuthStateChanged(async u => {
-        role = null; myTeam = null; isAdmin = false; ROLES = [];
+        role = null; myTeam = null; isAdmin = false; ROLES = []; MYROLE = {};
         if (u){
           try {
             const r = await db.collection('roles').doc(u.email.toLowerCase()).get();
@@ -585,7 +615,7 @@ async function load(){
             let dbAdmin = false;
             try { dbAdmin = (await db.collection('admins').doc(em).get()).exists; } catch(e){}
             if (ORGANIZERS.includes(em) || dbAdmin){ role = 'admin'; isAdmin = true; loadRoles(); loadAdmins(); }
-            else if (r.exists && r.data().role === 'manager'){ role = 'manager'; myTeam = r.data().team; }
+            else if (r.exists && r.data().role === 'manager'){ role = 'manager'; MYROLE = r.data(); myTeam = mgrTeamFor(TID); }
             else if (r.exists && r.data().role === 'disabled'){ alert('This account has been disabled by the organizer.'); await auth.signOut(); }
             else { alert('This account does not have organizer or team manager access. You can still view the tournament without signing in.'); await auth.signOut(); }
           } catch(e){
@@ -597,8 +627,7 @@ async function load(){
         safeRender();
       });
       db.collection('squads').onSnapshot(snap => {
-        SQ = {}; snap.forEach(d => { const x = d.data(); if (x.team) SQ[x.team] = x.players || []; });
-        if (!isArchived()) S.squads = Object.assign({}, S.squads || {}, SQ); safeRender();
+        SQALL = []; snap.forEach(d => SQALL.push(d.data())); applySQ(); safeRender();
       }, err => console.warn(err));
       db.doc('settings/reg').onSnapshot(s => { REGCFG = s.exists ? s.data() : {}; safeRender(); }, e => console.warn(e));
       db.doc('settings/rules').onSnapshot(s => { RULES = s.exists ? s.data() : {}; safeRender(); }, e => console.warn(e));
@@ -724,6 +753,7 @@ function renderPreview(){
     <p class="mut">Nothing is saved yet. Check the order below, then confirm.${PV.ovr ? ' Press and hold the ⠿ handle on the left and drag, or type a new number in <b>Move to</b>. Kick-off times follow the new order.' : ''} Knockout matches are added after the group stage.</p>
     <p><button class="${PV.ovr ? '' : 'sec'}" onclick="PV.ovr=!PV.ovr; renderPreview()">${PV.ovr ? '✅ Done reordering' : '🔀 Override match order'}</button>
       ${PV.ovr ? '<button class="sec mini" onclick="pvReset()">↺ Reset to automatic order</button>' : ''}</p>
+    <div class="pvTeams">${PV.groups.map(g => `<div><b>Group ${g}</b> ${PV.teams.filter(t => t.group === g).map(t => `<span class="badge">${esc(t.name)}${isOwnerUser() ? ` <a href="#" class="pvx" title="Remove team" onclick="event.preventDefault(); pvDelTeam(${t.id})">✕</a>` : ''}</span>`).join(' ')}</div>`).join('')}</div>
     <table><tr>${PV.ovr ? '<th></th>' : ''}<th>#</th><th>Kick-off</th><th>Group</th><th style="text-align:right">Home</th><th></th><th style="text-align:left">Away</th>${PV.ovr ? '<th>Move to</th>' : ''}</tr>
     ${PV.order.map((k, i) => { const m = PV.matches.find(x => 'g' + x.id === k), t = times[i];
       return `<tr class="${PV.ovr ? 'sortit' : ''}" data-key="${k}">${PV.ovr ? '<td><span class="dgrip" title="Press and hold to drag">⠿</span></td>' : ''}<td><span class="badge mno">${i + 1}</span></td><td>${PV.sched.days > 1 ? 'Day ' + t.day + ' · ' : ''}${t.d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}</td>
@@ -732,6 +762,23 @@ function renderPreview(){
     <p id="pvEnd"><button onclick="confirmFixtures()">✅ Confirm & generate fixtures</button> <button class="sec" onclick="PV=null; renderPreview()">Cancel</button></p></div>`;
 }
 function pvSortable(){ const t = $('fxPreview').querySelector('table'); if (PV && PV.ovr && t) makeSortable(t, 'tr.sortit', keys => { PV.order = keys; renderPreview(); }); }
+function pvDelTeam(id){
+  if (!isOwnerUser()) return alert('Only the main organizer can remove teams.');
+  const t = PV.teams.find(x => x.id === id); if (!t) return;
+  const left = PV.teams.filter(x => x.group === t.group).length - 1;
+  if (left < 2) return alert(`Group ${t.group} would have fewer than 2 teams. Move another team into it first, or change the groups.`);
+  if (PV.qualifiers > left) return alert(`Group ${t.group} would have fewer teams than the qualifiers per group (${PV.qualifiers}).`);
+  if (!confirm(`Remove "${t.name}" from this fixture preview? Its matches are removed. Nothing is saved until you confirm the fixtures.`)) return;
+  const gone = new Set(PV.matches.filter(m => m.home === id || m.away === id).map(m => 'g' + m.id));
+  PV.teams = PV.teams.filter(x => x.id !== id);
+  PV.matches = PV.matches.filter(m => !gone.has('g' + m.id));
+  PV.order = PV.order.filter(k => !gone.has(k)); PV.auto = (PV.auto || []).filter(k => !gone.has(k));
+  PV.groups = [...new Set(PV.teams.map(x => x.group))].sort();
+  // also remove it from the team list above, so it stays out if the preview is rebuilt
+  document.querySelectorAll('.teamrow').forEach(r => { if (r.querySelector('.tn').value.trim() === t.name) r.remove(); });
+  $('nTeams').value = document.querySelectorAll('.teamrow').length;
+  renderPreview();
+}
 function pvTo(i, v){
   const j = Math.min(PV.order.length, Math.max(1, parseInt(v) || i + 1)) - 1;
   if (j !== i){ const [k] = PV.order.splice(i, 1); PV.order.splice(j, 0, k); }
@@ -839,6 +886,7 @@ function stillValid(){ return true; } // keep later scores; team names update au
 
 /* ---------- render ---------- */
 function render(){
+  if (role === 'manager') myTeam = mgrTeamFor(TID);
   if (S.ko && S.ko.labels) S.ko.labels = S.ko.labels.map((_, j) => j + 1);
   try { let ch = false; Object.keys(S.cards || {}).forEach(k => { if (mergeYellows(k)) ch = true; }); if (ch && isAdmin) save(); } catch(e){}
   try { autoKO(); } catch(e){ console.warn(e); }
@@ -852,7 +900,8 @@ function render(){
   document.body.classList.toggle('is-admin', !!isAdmin);
   document.querySelectorAll('.admin-only').forEach(e => e.classList.toggle('hidden', !isAdmin));
   if (!isAdmin && (!$('tab-setup').classList.contains('hidden') || !$('tab-teamreg').classList.contains('hidden'))) showTab('home');
-  $('tName').value = S.name; $('nQual').value = S.qualifiers;
+  if (document.activeElement !== $('tName')) $('tName').value = S.name; $('nQual').value = S.qualifiers;
+  syncIdxName();
   if (S.sched && document.activeElement?.closest?.('#tab-setup') == null){ $('sDays').value = S.sched.days; $('sDate').value = S.sched.date; $('sTime').value = S.sched.time; $('sSlot').value = S.sched.slot; }
   if (S.teams.length && !document.querySelector('.tn')){ $('nTeams').value = S.teams.length; $('nGroups').value = S.groups.length; $('buildRows').onclick(); }
 
@@ -861,7 +910,7 @@ function render(){
   else $('groupsView').innerHTML = `<div class="grid">${S.groups.map(g => {
     const st = standings(g);
     const tbl = `<table><tr><th>#</th><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th><th>Status</th></tr>
-      ${st.map((r, i) => `<tr class="${i < S.qualifiers ? 'q' : ''} ${(teamStatus(r.id) || {}).out ? 'tout' : ''}"><td>${i+1}</td><td>${teamLink(r.id)}</td><td>${r.P}</td><td>${r.W}</td><td>${r.D}</td><td>${r.L}</td><td>${r.GF-r.GA}</td><td><b>${r.Pts}</b></td><td>${statusCell(r.id)}</td></tr>`).join('')}</table>`;
+      ${st.map((r, i) => `<tr class="${i < S.qualifiers ? 'q' : ''} "><td>${i+1}</td><td>${teamLink(r.id)}</td><td>${r.P}</td><td>${r.W}</td><td>${r.D}</td><td>${r.L}</td><td>${r.GF-r.GA}</td><td><b>${r.Pts}</b></td><td>${grpStatus(g, r.id)}</td></tr>`).join('')}</table>`;
     const sch = {}; try { allMatches().forEach(x => sch[x.key] = x); } catch(e){}
     const ms = S.matches.filter(m => m.group === g).map(m => `<div class="mut" style="margin-top:6px">${sch['g'+m.id] ? dayLabel(sch['g'+m.id]) + fmtWhen(sch['g'+m.id].when) : ''}</div><div class="match"><span class="badge mno">#${sch['g'+m.id] ? sch['g'+m.id].no : m.md}</span>
       <span class="t r">${esc(tname(m.home))}</span>${scoreCell(`gm(${m.id},'hs',this.value)`, m.hs)} : ${scoreCell(`gm(${m.id},'as',this.value)`, m.as)}<span class="t">${esc(tname(m.away))}</span><button class="sec mini" onclick="openMatch('g${m.id}')">Details</button></div>${goalLine('g'+m.id)}`).join('');
@@ -1157,11 +1206,12 @@ function suspensions(){
 }
 function renderSuspensions(){
   const {bans} = suspensions(); EVR.susp = bans;
-  const mname = k => { if (!k) return 'Next match (not scheduled yet)'; const g = getMatch(k); return g ? `${g.title}: ${tname(g.home)} vs ${tname(g.away)}` : 'Next match'; };
+  const isOut = r => !r.key && (teamStatus(r.team) || {}).out;
+  const mname = (k, r) => { if (!k) return isOut(r) ? 'No more matches' : 'Next match (not scheduled yet)'; const g = getMatch(k); return g ? `${g.title}: ${tname(g.home)} vs ${tname(g.away)}` : 'Next match'; };
   $('suspView').innerHTML = '<h2>Suspended players</h2>' + (bans.length
     ? `<table><tr><th>#</th><th>Player</th><th>Team</th><th>Reason</th><th>Match affected</th><th>Status</th></tr>${bans.map((r, i) => `<tr class="clk${r.served ? ' cleared' : ''}" onclick="openEvList('susp',${i})">
-        <td>${i+1}</td><td>${esc(r.player)}</td><td>${esc(tname(r.team))}</td><td>${esc(r.reason)}</td><td>${esc(mname(r.key))}</td>
-        <td>${r.served ? '<span class="badge ok">✅ Cleared</span>' : '<span class="badge bad">🚫 Suspended</span>'}</td></tr>`).join('')}</table>
+        <td>${i+1}</td><td>${esc(r.player)}</td><td>${esc(tname(r.team))}</td><td>${esc(r.reason)}</td><td>${esc(mname(r.key, r))}</td>
+        <td>${r.served ? '<span class="badge ok">✅ Cleared</span>' : isOut(r) ? '<span class="badge">❌ Team out</span>' : '<span class="badge bad">🚫 Suspended</span>'}</td></tr>`).join('')}</table>
        <p class="mut">A red card means a ban for the next match. Two yellow cards in the same match become a red card and also mean a ban for the next match. Single yellows in different matches do not add up. A ban shows as cleared once that match has been played. Tap a row to see the matches involved.</p>`
     : '<p class="mut">No players suspended.</p>');
 }
@@ -1187,7 +1237,7 @@ function squadTeams(){
   const list = S.teams.map(t => ({...t, id: String(t.id)}));
   const have = new Set(list.map(t => sqKey(t.name).toLowerCase()));
   const extra = new Set();
-  (REGCFG.approvedTeams || []).forEach(n => { if (n && !have.has(sqKey(n).toLowerCase())) extra.add(n); });
+  ((REGCFG.approved || {})[TID] || (TID === LEGACY_TID ? REGCFG.approvedTeams || [] : [])).forEach(n => { if (n && !have.has(sqKey(n).toLowerCase())) extra.add(n); });
   if (role === 'manager' && myTeam && !have.has(sqKey(myTeam).toLowerCase())) extra.add(myTeam);
   let k = 0; [...extra].sort().forEach(n => { have.add(sqKey(n).toLowerCase()); list.push({id: 'x' + (k++), name: n, group: null}); });
   return list;
@@ -1203,13 +1253,30 @@ function renderSquads(){
       ${role === 'manager' ? `<br>You are logged in as manager of <b>${esc(myTeam)}</b> and can edit only that squad.` : ''}</p></div>` : '') +
     `<p><button class="sec mini" onclick="sqAll(true)">Expand all</button> <button class="sec mini" onclick="sqAll(false)">Collapse all</button></p><div class="sqlist">${teams.map(t => {
       const sq = S.squads[t.name] || [], ed = canEditSquad(t.name);
-      return `<div class="card sqcard"><h3 class="sqHead" onclick="toggleSq('${t.id}')">${sqOpen.has(t.id) ? '▾' : '▸'} ${esc(t.name)} ${t.group ? `<span class="badge">Group ${t.group}</span>` : '<span class="badge admin">Registered · not in a group yet</span>'} <span class="badge">${sq.length}${maxPlayers() ? ' / ' + maxPlayers() : ''} players</span></h3>` +
+      return `<div class="card sqcard"><h3 class="sqHead" onclick="toggleSq('${t.id}')">${sqOpen.has(t.id) ? '▾' : '▸'} ${esc(t.name)} ${t.group ? `<span class="badge">Group ${t.group}</span>` : '<span class="badge admin">Registered · not in a group yet</span>'} <span class="badge">${sq.length}${maxPlayers() ? ' / ' + maxPlayers() : ''} players</span>${isOwnerUser() ? `<button class="danger mini sqDel" title="Delete team" onclick="event.stopPropagation(); delSquadTeam('${esc(t.name)}')">🗑 Delete team</button>` : ''}</h3>` +
         (!sqOpen.has(t.id) ? '' : ed ? `<table class="sqTable" data-team="${esc(t.name)}"><tr><th style="width:40px">#</th><th style="width:100px">Jersey No.</th><th>Player name</th><th></th></tr>
                  ${(sq.length ? sq : ['', '', '']).map(n => sqRow(n)).join('')}</table>
                <p><button class="sec mini" onclick="addSqRow(this)">+ Add player</button> <button onclick="saveSquad(this)">Save squad</button></p>`
             : (sq.length ? `<table><tr><th style="width:40px">#</th><th style="width:100px">Jersey No.</th><th>Player name</th></tr>${sq.map((n, i) => { const [no, nm] = splitPlayer(n);
                  return `<tr><td>${i + 1}</td><td>${esc(no)}</td><td>${esc(nm)}</td></tr>`; }).join('')}</table>` : '<p class="mut">Squad not entered yet.</p>')) + '</div>';
     }).join('')}</div>`;
+}
+async function delSquadTeam(name){
+  if (!isOwnerUser()) return alert('Only the main organizer can delete teams.');
+  if (isArchived()) return alert('This tournament is finished and read-only.');
+  const inGroups = S.teams.some(t => t.name.toLowerCase() === name.toLowerCase());
+  if (inGroups && S.matches.length) return alert(`"${name}" already has fixtures in this tournament.\nTo remove it, take it out in Organizer page → Teams & groups, then preview and confirm the fixtures again (this clears scores).`);
+  if (!confirm(`Delete "${name}" from ${S.name}?\n\nIts squad is deleted and its registration for this tournament is marked as withdrawn. This cannot be undone.`)) return;
+  try {
+    await db.collection('squads').doc(TID + '__' + sqKey(name)).delete().catch(() => {});
+    if (TID === LEGACY_TID) await db.collection('squads').doc(sqKey(name)).delete().catch(() => {});
+    for (const r of regsFor(TID).filter(x => (x.team || '').trim().toLowerCase() === name.toLowerCase()))
+      await db.collection('registrations').doc(r.id).set({status: 'withdrawn', withdrawnAt: Date.now()}, {merge: true});
+    if (inGroups){ S.teams = S.teams.filter(t => t.name.toLowerCase() !== name.toLowerCase()); S.groups = [...new Set(S.teams.map(t => t.group))].sort(); }
+    delete S.squads[name]; save();
+    const tr = $('teamRows'); if (tr) tr.innerHTML = '';
+    render(); alert(`"${name}" has been deleted.`);
+  } catch(e){ alert('Delete failed: ' + e.message); }
 }
 function splitPlayer(s){ const m = String(s).match(/^\s*(\d+)\s+(.*)$/); return m ? [m[1], m[2]] : ['', String(s)]; }
 function sqRow(n){ const [no, nm] = splitPlayer(n || '');
@@ -1230,7 +1297,7 @@ async function saveSquad(btn){
   const players = [...new Set(rows.map(([no, nm]) => no ? no + ' ' + nm : nm))];
   const t = {blur(){}};
   try {
-    if (online) await db.collection('squads').doc(sqKey(name)).set({team: name, players, by: auth.currentUser.email, at: Date.now()});
+    if (online) await db.collection('squads').doc(TID + '__' + sqKey(name)).set({tid: TID, team: name, players, by: auth.currentUser.email, at: Date.now()});
     else { S.squads[name] = players; save(); }
     S.squads[name] = players; t.blur(); render(); alert('Squad saved for ' + name + '.');
   } catch(e){ alert('Save failed: ' + e.message); }
@@ -1357,6 +1424,12 @@ function teamStatus(id){
   const pd = podium();
   if (pd.champ === id) return {out: false, txt: '🏆 Champion'};
   return {out: false, txt: 'In knockout'};
+}
+function grpStatus(g, id){
+  const ms = S.matches.filter(m => m.group === g);
+  if (!ms.length || !ms.every(m => m.hs != null && m.as != null)) return '';
+  const i = finalOrder(g).findIndex(r => r.id === id);
+  return i === 0 ? '<span class="badge ok">🥇 Group Champion</span>' : i === 1 ? '<span class="badge">🥈 Group Runner-up</span>' : '';
 }
 const statusCell = id => { const s = teamStatus(id); return !s ? '' : `<span class="badge ${s.out ? 'bad' : 'ok'}">${s.out ? '❌ ' : ''}${esc(s.txt)}</span>`; };
 
@@ -1533,9 +1606,7 @@ function renderFixtures(){
   let html = '';
   // group stage, one section per group
   const gm = all.filter(m => !m.ko);
-  if (gm.length) html += `<div class="card stage"><h2 class="stageh">Group stage</h2>${S.groups.map(g => {
-    const ms = gm.filter(m => m.stage === 'Group ' + g);
-    return ms.length ? `<h3 class="subh">Group ${g}</h3><div class="mgrid">${ms.map(card).join('')}</div>` : ''; }).join('')}</div>`;
+  if (gm.length) html += `<div class="card stage"><h2 class="stageh">Group stage</h2><div class="mgrid">${gm.map(card).join('')}</div></div>`;
   // knockout rounds: real matches if generated, otherwise placeholders
   if (S.ko){
     const kr = koRounds();
@@ -1669,7 +1740,11 @@ function koSkeleton(){
    ===================================================================== */
 const EMAILJS = {serviceId: '', templateId: '', publicKey: ''};
 let REQS = [], REGS = [], MYREG = null, RULES = {}, REGCFG = {}, unsubReg = [];
-const maxPlayers = () => +REGCFG.maxPlayers || 0;
+const maxPlayersFor = tid => { const m = REGCFG.max || {}; return +(m[tid] != null ? m[tid] : REGCFG.maxPlayers) || 0; };
+const maxPlayers = () => maxPlayersFor(TID);
+const REGTID = () => regView || REGCFG.openFor || IDX.current || TID;
+const regsFor = tid => REGS.filter(r => regTidOf(r) === tid);
+const tNameOf = tid => { if (tid === TID && S.name) return S.name; const e = (IDX.list || []).find(x => x.id === tid); return e ? e.name : tid; };
 const regById = id => REGS.find(x => x.id === id);
 function regListen(){
   unsubReg.forEach(u => { try { u(); } catch(e){} }); unsubReg = []; REQS = []; REGS = []; MYREG = null;
@@ -1680,15 +1755,14 @@ function regListen(){
     unsubReg.push(db.collection('registrations').onSnapshot(s => { REGS = []; s.forEach(d => REGS.push({id: d.id, ...d.data()})); syncApproved(); safeRender(); }, e => console.warn(e)));
   } else if (role === 'manager'){
     MYREG = undefined;
-    unsubReg.push(db.collection('registrations').doc(em).onSnapshot(s => {
-      MYREG = s.exists ? {id: s.id, ...s.data()} : null;
-      if (MYREG && MYREG.status === 'approved' && MYREG.team) myTeam = MYREG.team;
-      safeRender();
+    unsubReg.push(db.collection('registrations').where('email', '==', em).onSnapshot(s => {
+      const all = []; s.forEach(d => all.push({id: d.id, ...d.data()}));
+      MYREG = all.find(r => regTidOf(r) === TID) || null; safeRender();
     }, e => { console.warn(e); MYREG = null; safeRender(); }));
   }
 }
 const statusBadge = s => ({draft: '<span class="badge">📝 Draft</span>', submitted: '<span class="badge admin">⏳ Waiting for approval</span>',
-  approved: '<span class="badge ok">✅ Approved</span>', rejected: '<span class="badge bad">✏️ Changes requested</span>'}[s || 'draft']);
+  approved: '<span class="badge ok">✅ Approved</span>', withdrawn: '<span class="badge bad">🗑 Withdrawn</span>', rejected: '<span class="badge bad">✏️ Changes requested</span>'}[s || 'draft']);
 function viewImg(i){ const im = (RULES.images || [])[i]; if (!im) return; document.getElementById('lbImg').src = im.data; document.getElementById('lightbox').classList.remove('hidden'); }
 function closeImg(){ document.getElementById('lightbox').classList.add('hidden'); document.getElementById('lbImg').removeAttribute('src'); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeImg(); });
@@ -1843,27 +1917,37 @@ function renderRegAdmin(){
   const el = $('regAdmin'); if (!el || !isAdmin) return;
   const ae = document.activeElement; if (ae && el.contains(ae) && ['INPUT', 'TEXTAREA'].includes(ae.tagName)) return;
   if (!online){ el.innerHTML = '<p class="mut">Available once Firebase is set up.</p>'; return; }
-  const pend = REQS.filter(r => r.status === 'pending').sort((a, b) => a.at - b.at);
-  const subm = REGS.filter(r => r.status === 'submitted'), rest = REGS.filter(r => r.status !== 'submitted');
+  const RT = REGTID(), R = regsFor(RT);
+  const pend = REQS.filter(r => r.status === 'pending' && (r.tid || LEGACY_TID) === RT).sort((a, b) => a.at - b.at);
+  const pendOther = REQS.filter(r => r.status === 'pending' && (r.tid || LEGACY_TID) !== RT).length;
+  const subm = R.filter(r => r.status === 'submitted'), rest = R.filter(r => r.status !== 'submitted');
+  const tl = (IDX.list.length ? IDX.list : [{id: TID, name: S.name, status: 'active'}]).map(t => ({...t, name: tNameOf(t.id)})).slice().sort((a, b) => (b.created || 0) - (a.created || 0));
+  const isOpen = REGCFG.openFor === RT && REGCFG.open !== false;
   const card = r => `<div class="card regRev">
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><b style="font-size:1.05rem">${esc(r.team)}</b>${statusBadge(r.status)}</div>
-      <p class="mut" style="margin:6px 0">${esc(r.name)} · ${esc(r.id)} · ${esc(r.phone || '')} · submitted ${new Date(r.submittedAt).toLocaleString()}</p>
+      <p class="mut" style="margin:6px 0">${esc(r.name)} · ${esc(regEmail(r))} · ${esc(r.phone || '')} · submitted ${new Date(r.submittedAt).toLocaleString()}</p>
       <p style="margin:6px 0">${(r.players || []).length} players · Match rules ${r.ack ? (r.ackV === (RULES.updated || 0) ? 'accepted ✅' : 'accepted, but an older version ⚠️') : 'not accepted ❌'}</p>
       <details><summary>Show players</summary><ol>${(r.players || []).map(x => `<li>${esc(x)}</li>`).join('')}</ol></details>
       <p><button onclick="approveReg('${esc(r.id)}')">✅ Approve team</button> <button class="danger" onclick="rejectReg('${esc(r.id)}')">✏️ Request changes</button>
         <button class="sec mini" onclick="printReg(regById('${esc(r.id)}'))">📄 Print</button></p></div>`;
   el.innerHTML = `
+    <div class="regbar"><label><b>Tournament</b> <select onchange="regView=this.value; renderRegAdmin()">${tl.map(t => `<option value="${esc(t.id)}" ${t.id === RT ? 'selected' : ''}>${esc(t.name || t.id)}${t.status === 'finished' ? ' (finished)' : ''}</option>`).join('')}</select></label>
+      ${isOpen ? '<span class="badge ok">🟢 Registration open</span>' : '<span class="badge bad">🔴 Registration closed</span>'}
+      ${isOpen ? `<button class="sec" onclick="setRegOpen('${esc(RT)}', false)">Close registration</button>` : `<button onclick="setRegOpen('${esc(RT)}', true)">Open registration for this tournament</button>`}</div>
+    <p class="mut">The registration page takes registrations only for the tournament that is open. Teams, players and managers are kept separate for each tournament.
+      ${REGCFG.openFor && REGCFG.openFor !== RT && REGCFG.open !== false ? `Currently open for: <b>${esc(tNameOf(REGCFG.openFor))}</b>.` : ''}</p>
     <h3>1. Access requests ${pend.length ? `<span class="badge admin">${pend.length} new</span>` : ''}</h3>
     ${pend.length ? `<table><tr><th>Manager</th><th>Email</th><th>Phone</th><th>Team</th><th>Requested</th><th></th></tr>${pend.map(r => `<tr>
         <td>${esc(r.name)}</td><td>${esc(r.email)}</td><td>${esc(r.phone)}</td><td>${esc(r.team || '–')}</td><td>${new Date(r.at).toLocaleDateString()}</td>
         <td style="white-space:nowrap"><button class="mini" onclick="approveReq('${esc(r.id)}')">Approve</button> <button class="danger mini" onclick="rejectReq('${esc(r.id)}')">Reject</button></td></tr>`).join('')}</table>
       <p class="mut">Approving creates the team manager's login and emails them a link to set their password.</p>` : '<p class="mut">No new requests.</p>'}
+    ${pendOther ? `<p class="mut">${pendOther} request(s) for other tournaments – choose them in the Tournament list above.</p>` : ''}
     <h3>2. Registrations to review ${subm.length ? `<span class="badge admin">${subm.length}</span>` : ''}</h3>
     ${subm.length ? subm.map(card).join('') : '<p class="mut">Nothing to review.</p>'}
     <h3>3. Team managers</h3>
     ${mgrTable(rest)}
     <h3>4. Squad size</h3>
-    <p>Maximum players per team <input id="maxPl" type="number" min="1" max="99" value="${maxPlayers() || ''}" placeholder="No limit" style="width:100px">
+    <p>Maximum players per team <input id="maxPl" type="number" min="1" max="99" value="${maxPlayersFor(RT) || ''}" placeholder="No limit" style="width:100px">
       <button class="sec" onclick="saveMaxPl()">Save</button></p>
     <p class="mut">Team managers cannot add more players than this on the registration page or the Squads page. Leave empty for no limit.</p>
     <h3>5. Match rules</h3>
@@ -1876,82 +1960,95 @@ function renderRegAdmin(){
     <p><button onclick="saveRules()">📢 Publish rules</button></p>`;
 }
 function mgrTable(rest){
-  const rows = {};
-  rest.forEach(r => rows[r.id] = {email: r.id, name: r.name, phone: r.phone, reg: r});
+  const RT = REGTID(), rows = {};
+  rest.forEach(r => rows[regEmail(r)] = {email: regEmail(r), name: r.name, phone: r.phone, reg: r});
   ROLES.filter(x => x.role === 'manager' || x.role === 'disabled').forEach(x => {
-    rows[x.email] = Object.assign(rows[x.email] || {email: x.email}, {role: x.role, team: x.team});
+    const t = x.teams || {}, team = t[RT] != null ? t[RT] : (RT === LEGACY_TID && !Object.keys(t).length ? x.team : null);
+    if (team == null && !rows[x.email]) return;              // manager of another tournament
+    rows[x.email] = Object.assign(rows[x.email] || {email: x.email}, {role: x.role, team});
   });
-  REGS.filter(r => r.status === 'submitted').forEach(r => { if (rows[r.id]) delete rows[r.id]; });
+  regsFor(RT).filter(r => r.status === 'submitted').forEach(r => { delete rows[regEmail(r)]; });
   const list = Object.values(rows).sort((a, b) => (a.role === 'disabled') - (b.role === 'disabled') || String(a.team || a.reg?.team || '').localeCompare(String(b.team || b.reg?.team || '')));
-  if (!list.length) return '<p class="mut">None yet.</p>';
+  if (!list.length) return '<p class="mut">None yet for this tournament.</p>';
   return `<table><tr><th>Team</th><th>Manager</th><th>Email</th><th>Phone</th><th>Status</th><th></th></tr>${list.map(x => {
     const team = x.team || (x.reg && x.reg.team) || '', dis = x.role === 'disabled', e = esc(x.email);
     const st = dis ? '<span class="badge bad">🚫 Removed</span>' : x.reg ? statusBadge(x.reg.status) : '<span class="badge">Added directly</span>';
     return `<tr class="${dis ? 'cleared' : ''}"><td>${esc(team || '–')}</td><td>${esc(x.name || '–')}</td><td>${e}</td><td>${esc(x.phone || '')}</td><td>${st}</td>
-      <td style="white-space:nowrap">${x.reg && x.reg.submittedAt ? `<button class="sec mini" title="Print form" onclick="printReg(regById('${e}'))">📄</button> ` : ''}
+      <td style="white-space:nowrap">${x.reg && x.reg.submittedAt ? `<button class="sec mini" title="Print form" onclick="printReg(regById('${esc(x.reg.id)}'))">📄</button> ` : ''}
         ${dis ? `<button class="sec mini" onclick="restoreMgr('${e}')">Restore</button>`
               : `<button class="sec mini" onclick="changeMgrTeam('${e}')">Change team</button> <button class="sec mini" onclick="resendReset('${e}')">Password email</button> <button class="danger mini" onclick="removeMgr('${e}')">Remove</button>`}</td></tr>`;
   }).join('')}</table>
-  <p class="mut">Remove blocks the manager's login (to delete it completely, also delete the user in Firebase → Authentication → Users). Change team links the manager to a different team, for example after a team is renamed.</p>`;
+  <p class="mut">Remove blocks the manager's login for every tournament (to delete it completely, also delete the user in Firebase → Authentication → Users). Change team links the manager to a different team in this tournament.</p>`;
 }
 function changeMgrTeam(email){
-  const names = [...new Set(S.teams.map(t => t.name).concat(REGS.filter(r => r.status === 'approved' && r.team).map(r => r.team)))];
+  const RT = REGTID();
+  const names = [...new Set((RT === TID ? S.teams.map(t => t.name) : []).concat(regsFor(RT).filter(r => r.status === 'approved' && r.team).map(r => r.team)))];
   if (!names.length) return alert('There are no teams yet.');
-  const cur = (ROLES.find(r => r.email === email) || {}).team || '';
+  const ro = ROLES.find(r => r.email === email) || {}, cur = (ro.teams || {})[RT] || '';
   showModal(`<h2 style="text-align:center">Change team</h2><p class="mut" style="text-align:center">${esc(email)}</p>
     <p style="text-align:center"><select id="cmTeam">${names.map(n => `<option ${n === cur ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></p>
     <p style="text-align:center"><button onclick="saveMgrTeam('${esc(email)}')">Save</button> <button class="sec" onclick="closeModal()">Cancel</button></p>`);
 }
 async function saveMgrTeam(email){
-  const team = $('cmTeam').value, other = ROLES.find(r => r.role === 'manager' && r.team === team && r.email !== email);
+  const RT = REGTID(), team = $('cmTeam').value, other = ROLES.find(r => r.role === 'manager' && (r.teams || {})[RT] === team && r.email !== email);
   if (other && !confirm(`${other.email} already manages ${team}. Both will be able to edit its squad. Continue?`)) return;
   try {
-    await db.collection('roles').doc(email).set({role: 'manager', team});
-    if (regById(email)) await db.collection('registrations').doc(email).set({team}, {merge: true});
+    await db.collection('roles').doc(email).set({role: 'manager', team, teams: {[RT]: team}}, {merge: true});
+    const rg = regsFor(RT).find(r => regEmail(r) === email);
+    if (rg) await db.collection('registrations').doc(rg.id).set({team}, {merge: true});
     closeModal(); loadRoles();
   } catch(e){ alert('Failed: ' + e.message); }
 }
 async function removeMgr(email){
   if (!confirm(`Remove team manager ${email}? They will no longer be able to sign in.`)) return;
-  try { await db.collection('roles').doc(email).set({role: 'disabled', team: null}); loadRoles(); } catch(e){ alert('Failed: ' + e.message); }
+  try { await db.collection('roles').doc(email).set({role: 'disabled'}, {merge: true}); loadRoles(); } catch(e){ alert('Failed: ' + e.message); }
 }
 async function restoreMgr(email){
-  const r = regById(email), team = r && r.status === 'approved' ? r.team : null;
+  const RT = REGTID(), r = regsFor(RT).find(x => regEmail(x) === email), team = r && r.status === 'approved' ? r.team : null;
   if (!confirm(`Restore ${email} as team manager${team ? ' of ' + team : ''}?`)) return;
-  try { await db.collection('roles').doc(email).set({role: 'manager', team}); loadRoles(); if (!team) changeMgrTeam(email); } catch(e){ alert('Failed: ' + e.message); }
+  try { await db.collection('roles').doc(email).set(team ? {role: 'manager', team, teams: {[RT]: team}} : {role: 'manager'}, {merge: true}); loadRoles(); if (!team) changeMgrTeam(email); } catch(e){ alert('Failed: ' + e.message); }
 }
 // public list of approved registered teams (so viewers see them on Squads); kept in sync by organizers
 function syncApproved(){
   if (!isAdmin || !online) return;
-  const names = [...new Set(REGS.filter(r => r.status === 'approved' && r.team).map(r => r.team.trim()))].sort();
-  const cur = [...(REGCFG.approvedTeams || [])].sort();
-  if (names.join('|') !== cur.join('|')) db.doc('settings/reg').set({approvedTeams: names}, {merge: true}).catch(e => console.warn(e));
+  const map = {};
+  REGS.filter(r => r.status === 'approved' && r.team).forEach(r => { const t = regTidOf(r); (map[t] = map[t] || []).push(r.team.trim()); });
+  Object.keys(map).forEach(k => map[k] = [...new Set(map[k])].sort());
+  const norm = o => JSON.stringify(Object.keys(o || {}).sort().map(k => [k, o[k]]));
+  if (norm(map) !== norm(REGCFG.approved)) db.doc('settings/reg').set({approved: map}, {merge: true}).catch(e => console.warn(e));
+}
+async function setRegOpen(tid, open){
+  if (open && REGCFG.openFor && REGCFG.openFor !== tid && REGCFG.open !== false &&
+      !confirm(`Registration is currently open for "${tNameOf(REGCFG.openFor)}". Close it there and open it for "${tNameOf(tid)}"?`)) return;
+  try { await db.doc('settings/reg').set(open ? {openFor: tid, open: true} : {open: false}, {merge: true}); } catch(e){ alert('Failed: ' + e.message); }
 }
 async function saveMaxPl(){
   const v = parseInt($('maxPl').value) || 0;
   if (v < 0 || v > 99) return alert('Enter a number between 1 and 99, or leave empty for no limit.');
-  try { document.activeElement.blur(); await db.doc('settings/reg').set({maxPlayers: v || null}, {merge: true}); alert(v ? `Maximum set to ${v} players per team.` : 'Player limit removed.'); }
+  try { document.activeElement.blur(); await db.doc('settings/reg').set({max: {[REGTID()]: v || 0}}, {merge: true}); alert(v ? `Maximum set to ${v} players per team.` : 'Player limit removed.'); }
   catch(e){ alert('Save failed: ' + e.message); }
 }
 async function approveReq(id){
   const r = REQS.find(x => x.id === id); if (!r) return;
+  const em = (r.email || id).toLowerCase();
   if (!confirm(`Approve ${r.name} (${r.email})?\n\nA login will be created and a password-setup email sent to them.`)) return;
   try {
     const sec = firebase.apps.find(a => a.name === 'reg') || firebase.initializeApp(firebaseConfig, 'reg');
     let existed = false;
-    try { await sec.auth().createUserWithEmailAndPassword(id, crypto.getRandomValues(new Uint32Array(4)).join('-') + 'Aa!'); }
+    try { await sec.auth().createUserWithEmailAndPassword(em, crypto.getRandomValues(new Uint32Array(4)).join('-') + 'Aa!'); }
     catch(e){ if (e.code !== 'auth/email-already-in-use') throw e; existed = true; }
     await sec.auth().signOut().catch(() => {});
-    const ex = await db.collection('roles').doc(id).get();
+    const ex = await db.collection('roles').doc(em).get();
     if (existed && !(ex.exists && ex.data().role === 'manager') &&
-        !confirm(`${id} already has a login that is NOT a team manager (it may be an organizer).\nMaking it a team manager will remove its organizer access. Continue?`)) return;
-    await db.collection('roles').doc(id).set({role: 'manager', team: ex.exists && ex.data().role === 'manager' ? (ex.data().team || null) : null});
-    const rg = await db.collection('registrations').doc(id).get();
-    if (!rg.exists) await db.collection('registrations').doc(id).set({email: id, name: r.name, phone: r.phone, team: r.team || '', players: [], status: 'draft', created: Date.now()});
-    await auth.sendPasswordResetEmail(id);
+        !confirm(`${em} already has a login that is NOT a team manager (it may be an organizer).\nMaking it a team manager will remove its organizer access. Continue?`)) return;
+    await db.collection('roles').doc(em).set({role: 'manager'}, {merge: true});
+    const tid = r.tid || LEGACY_TID, rid = tid + '__' + em;
+    const rg = await db.collection('registrations').doc(rid).get();
+    if (!rg.exists) await db.collection('registrations').doc(rid).set({tid, email: em, name: r.name, phone: r.phone, team: r.team || '', players: [], status: 'draft', created: Date.now()});
+    await auth.sendPasswordResetEmail(em);
     await db.collection('regRequests').doc(id).update({status: 'approved', decided: Date.now()});
     loadRoles();
-    alert(`Approved. A password-setup email has been sent to ${id}.`);
+    alert(`Approved. A password-setup email has been sent to ${em}.`);
   } catch(e){ alert('Approval failed: ' + e.message); }
 }
 async function rejectReq(id){
@@ -1960,16 +2057,19 @@ async function rejectReq(id){
 }
 async function approveReg(id){
   const r = regById(id); if (!r) return;
-  const clash = REGS.find(x => x.id !== id && x.status === 'approved' && (x.team || '').trim().toLowerCase() === (r.team || '').trim().toLowerCase());
+  const tid = regTidOf(r), em = regEmail(r);
+  const clash = regsFor(tid).find(x => x.id !== id && x.status === 'approved' && (x.team || '').trim().toLowerCase() === (r.team || '').trim().toLowerCase());
   if (clash) return alert(`Another approved team is already called "${r.team}". Use "Request changes" to ask for a different name.`);
-  if (maxPlayers() && (r.players || []).length > maxPlayers() && !confirm(`${r.team} has ${(r.players || []).length} players, more than the limit of ${maxPlayers()}. Approve anyway?`)) return;
+  if (maxPlayersFor(tid) && (r.players || []).length > maxPlayersFor(tid) && !confirm(`${r.team} has ${(r.players || []).length} players, more than the limit of ${maxPlayersFor(tid)}. Approve anyway?`)) return;
   if (!confirm(`Approve team "${r.team}" with ${(r.players || []).length} players?`)) return;
   try {
     await db.collection('registrations').doc(id).set({status: 'approved', note: '', approvedAt: Date.now()}, {merge: true});
-    await db.collection('roles').doc(id).set({role: 'manager', team: r.team});
-    await db.collection('squads').doc(sqKey(r.team)).set({team: r.team, players: r.players || [], by: auth.currentUser.email, at: Date.now()});
+    const old = ROLES.find(x => x.email === em) || {}, teams = {[tid]: r.team};
+    if (old.team && !old.teams && tid !== LEGACY_TID) teams[LEGACY_TID] = old.team;     // keep link to the first tournament
+    await db.collection('roles').doc(em).set({role: 'manager', team: r.team, teams}, {merge: true});
+    await db.collection('squads').doc(tid + '__' + sqKey(r.team)).set({tid, team: r.team, players: r.players || [], by: auth.currentUser.email, at: Date.now()});
     loadRoles();
-    alert(`"${r.team}" is approved and its squad has been saved.\nTo put it in the tournament, use "Add approved teams" in Teams & groups.`);
+    alert(`"${r.team}" is approved for ${tNameOf(tid)} and its squad has been saved.\nTo put it in the tournament, use "Add approved teams" in Teams & groups.`);
   } catch(e){ alert('Approval failed: ' + e.message); }
 }
 async function rejectReg(id){
@@ -2027,8 +2127,8 @@ async function removeRulesPdf(){
   try { await db.doc('settings/rules').set({pdf: null, pdfName: null, updated: Date.now()}, {merge: true}); } catch(e){ alert(e.message); }
 }
 function useApprovedTeams(){
-  const names = REGS.filter(r => r.status === 'approved' && r.team).map(r => r.team.trim());
-  if (!names.length) return alert('There are no approved team registrations yet.');
+  const names = regsFor(TID).filter(r => r.status === 'approved' && r.team).map(r => r.team.trim());
+  if (!names.length) return alert(`There are no approved team registrations for "${S.name}" yet.`);
   const rows = [...document.querySelectorAll('.teamrow')].map(r => ({n: r.querySelector('.tn').value.trim(), g: r.querySelector('.tg').value}));
   const kept = rows.filter(r => r.n && !/^Team \d+$/.test(r.n));
   const add = names.filter(n => !kept.some(k => k.n.toLowerCase() === n.toLowerCase()));
