@@ -45,6 +45,7 @@ td input{margin:0;padding:8px 10px}
 #modal{position:fixed;inset:0;background:rgba(10,15,40,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9}
 .mbox{background:#fff;border-radius:16px;padding:24px;max-width:420px;width:100%;text-align:center}
 @media (max-width:600px){ .steps{grid-template-columns:repeat(2,1fr)} .card{padding:16px} }
+.ruleImg{display:block;max-width:100%;border-radius:10px;border:1px solid var(--line);margin:0 0 12px}
 </style>
 </head>
 <body>
@@ -101,8 +102,9 @@ function init(){
 function setTitle(){ $('tName').textContent = TNAME; document.title = TNAME + ' – Team registration'; }
 function renderRules(){
   $('rulesBox').className = '';
-  $('rulesBox').innerHTML = (!RULES.text && !RULES.pdf) ? '<p class="mut">The organizer has not published the match rules yet.</p>' :
-    `${RULES.text ? `<div class="rules">${esc(RULES.text).replace(/\n/g, '<br>')}</div>` : ''}
+  const imgs = RULES.images || [];
+  $('rulesBox').innerHTML = (!RULES.text && !RULES.pdf && !imgs.length) ? '<p class="mut">The organizer has not published the match rules yet.</p>' :
+    `${imgs.map(im => `<a href="${im.data}" target="_blank"><img class="ruleImg" src="${im.data}" alt="${esc(im.name || 'Match rules')}"></a>`).join('')}${RULES.text ? `<div class="rules">${esc(RULES.text).replace(/\n/g, '<br>')}</div>` : ''}
      ${RULES.pdf ? `<p><a href="${RULES.pdf}" download="${esc(RULES.pdfName || 'match-rules.pdf')}">📄 Download ${esc(RULES.pdfName || 'match rules (PDF)')}</a></p>` : ''}
      ${RULES.updated ? `<p class="mut">Last updated ${new Date(RULES.updated).toLocaleString()}</p>` : ''}`;
 }
@@ -207,7 +209,7 @@ async function saveReg(submit){
   if (submit){
     if (!team) return alert('Enter your team name.');
     if (!players.length) return alert('Add at least one player.');
-    if (!RULES.text && !RULES.pdf) return alert('The match rules have not been published yet. Save a draft and submit once they are available.');
+    if (!RULES.text && !RULES.pdf && !(RULES.images || []).length) return alert('The match rules have not been published yet. Save a draft and submit once they are available.');
     if (!ack) return alert('Please read the match rules and tick the box to accept them.');
     if (!confirm('Submit your registration to the organizer? You cannot change it while it is being reviewed.')) return;
   }
