@@ -141,7 +141,7 @@ input,select,textarea,.sqText{background:#fff;color:var(--txt);border:1px solid 
 .ko.skel{border-style:dashed;background:#fafbff}
 .ko.skel .row span{color:#3b4675;font-weight:600}
 .fxscore{min-width:64px;text-align:center;display:inline-block;font-size:1.05rem}
-#ovView.ovClosed{background:transparent;border:0;box-shadow:none;padding:0;margin-bottom:12px}
+#ovViewFx.ovClosed,#ovView.ovClosed{background:transparent;border:0;box-shadow:none;padding:0;margin-bottom:12px}
 .loginCard{max-width:400px;margin:40px auto;padding:28px}
 .loginCard label{display:block;font-weight:600;font-size:.9rem;margin:12px 0 0;color:var(--navy)}
 .loginCard input{width:100%;margin-top:6px;padding:11px 12px;font-size:1rem;border-radius:10px}
@@ -262,6 +262,24 @@ body:not(.is-admin) .admin-only{display:none!important}
 #lightbox img{max-width:100%;max-height:100%;border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,.5);background:#fff}
 #lightbox .lbx{position:fixed;top:12px;right:16px;color:#fff;font-size:2rem;line-height:1;cursor:pointer}
 .ruleImg{cursor:zoom-in}
+
+.stage{padding:18px}
+.stageh{margin:0 0 10px;padding-bottom:8px;border-bottom:3px solid #eceaf8;color:var(--navy)}
+.subh{margin:14px 0 8px;color:#5b4bb7}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
+.mcard{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:0 2px 8px rgba(19,35,91,.06)}
+.mcard.live{border-color:#f5b301;box-shadow:0 0 0 2px #fde68a}
+.mcard.skelc{border-style:dashed;background:#fafbff;color:#6b7391}
+.mtop{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.mtop .mtime{margin-left:auto;display:flex;align-items:center;font-size:.85rem;color:var(--mut)}
+.mtop .mtime + button{margin-left:6px}
+.fxdt{padding:4px 6px;font-size:.8rem;width:auto}
+.mrow{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:1.02rem}
+.mrow .t{flex:1;font-weight:600}.mrow .t.r{text-align:right}
+.mrow .win,.mrow .win a{color:#1f7a45;font-weight:800}
+.mcard .gl2{margin-top:6px}
+tr.tout td{opacity:.55}
+@media (max-width:700px){ .mgrid{grid-template-columns:1fr} .mtop .mtime{margin-left:0;width:100%} }
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -278,9 +296,8 @@ body:not(.is-admin) .admin-only{display:none!important}
   <div class="brand">⚽ <span id="brandName">Tournament</span></div>
   <div class="navsec">Tournament</div>
   <button data-tab="home"><i>🏠</i>Home</button>
-  <button data-tab="fixtures"><i>📅</i>Fixtures & Schedule</button>
+  <button data-tab="fixtures"><i>📅</i>Match score details</button>
   <button data-tab="groups"><i>📊</i>Groups & Standings</button>
-  <button data-tab="knockout"><i>🏆</i>Knockout</button>
   <button data-tab="squads"><i>👥</i>Squads</button>
   <button data-tab="poster"><i>🌍</i>Full fixture</button>
   <button data-tab="history"><i>🗄️</i>History</button>
@@ -395,7 +412,8 @@ body:not(.is-admin) .admin-only{display:none!important}
 
   <!-- FIXTURES -->
   <section id="tab-fixtures" class="hidden">
-    <div class="card"><h2>📅 Fixtures & Schedule</h2><p class="mut" id="fxNote">Full match schedule in order of play.</p></div>
+    <div class="card"><h2>📅 Match score details</h2><p class="mut" id="fxNote">All matches by stage.</p></div>
+    <div class="card admin-only" id="ovViewFx"></div>
     <div id="fixturesView"></div>
   </section>
 
@@ -421,12 +439,7 @@ body:not(.is-admin) .admin-only{display:none!important}
   <section id="tab-match" class="hidden"><div class="card" id="matchView"></div></section>
 
   <!-- KNOCKOUT -->
-  <section id="tab-knockout" class="hidden">
-    <div class="card admin-only" id="ovView"></div>
-    <div class="card"><div id="koView" class="bracket"><span class="mut">Knockout bracket not generated yet.</span></div>
-    <div id="champ"></div>
-    <p class="mut">If a knockout match is level, the admin enters penalty scores (small boxes) to decide the winner.</p></div>
-  </section>
+  <section id="tab-knockout" class="hidden" style="display:none!important"><div id="ovView"></div><div id="koView"></div><div id="champ"></div></section>
 </main>
 <div id="modal" class="hidden" onclick="if(event.target===this) closeModal()"><div class="mbox" id="modalBox"></div></div>
 
@@ -790,7 +803,7 @@ $('genKO').onclick = () => {
   if (pending && !confirm(`${pending} group match(es) are not finished. Build the bracket from the current standings anyway?`)) return;
   if (koStarted() && !confirm('Knockout results already exist and will be cleared. Continue?')) return;
   const k = buildKO(); if (!k) return alert('Need at least 2 qualified teams.');
-  clearKOEvents(); S.ko = k; save(); render(); showTab('knockout');
+  clearKOEvents(); S.ko = k; save(); render(); showTab('fixtures');
 };
 function bracketOrder(n){ let o = [0]; while (o.length < n){ const m = o.length * 2; o = o.flatMap(x => [x, m - 1 - x]); } return o; }
 const roundName = teams => teams === 2 ? 'Final' : teams === 4 ? 'Semi-finals' : teams === 8 ? 'Quarter-finals' : `Round of ${teams}`;
@@ -847,8 +860,8 @@ function render(){
   if (!S.groups.length){ $('groupsView').innerHTML = `<div class="card mut">No tournament set up yet. ${isAdmin ? 'Go to Setup.' : 'An admin needs to log in and create one.'}</div>`; }
   else $('groupsView').innerHTML = `<div class="grid">${S.groups.map(g => {
     const st = standings(g);
-    const tbl = `<table><tr><th>#</th><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th></tr>
-      ${st.map((r, i) => `<tr class="${i < S.qualifiers ? 'q' : ''}"><td>${i+1}</td><td>${teamLink(r.id)}</td><td>${r.P}</td><td>${r.W}</td><td>${r.D}</td><td>${r.L}</td><td>${r.GF-r.GA}</td><td><b>${r.Pts}</b></td></tr>`).join('')}</table>`;
+    const tbl = `<table><tr><th>#</th><th>Team</th><th>P</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th><th>Status</th></tr>
+      ${st.map((r, i) => `<tr class="${i < S.qualifiers ? 'q' : ''} ${(teamStatus(r.id) || {}).out ? 'tout' : ''}"><td>${i+1}</td><td>${teamLink(r.id)}</td><td>${r.P}</td><td>${r.W}</td><td>${r.D}</td><td>${r.L}</td><td>${r.GF-r.GA}</td><td><b>${r.Pts}</b></td><td>${statusCell(r.id)}</td></tr>`).join('')}</table>`;
     const sch = {}; try { allMatches().forEach(x => sch[x.key] = x); } catch(e){}
     const ms = S.matches.filter(m => m.group === g).map(m => `<div class="mut" style="margin-top:6px">${sch['g'+m.id] ? dayLabel(sch['g'+m.id]) + fmtWhen(sch['g'+m.id].when) : ''}</div><div class="match"><span class="badge mno">#${sch['g'+m.id] ? sch['g'+m.id].no : m.md}</span>
       <span class="t r">${esc(tname(m.home))}</span>${scoreCell(`gm(${m.id},'hs',this.value)`, m.hs)} : ${scoreCell(`gm(${m.id},'as',this.value)`, m.as)}<span class="t">${esc(tname(m.away))}</span><button class="sec mini" onclick="openMatch('g${m.id}')">Details</button></div>${goalLine('g'+m.id)}`).join('');
@@ -947,7 +960,7 @@ function goalLine(key){
     (tw != null ? `<div class="gl" style="text-align:center">🪙 <b>${esc(tname(tw))}</b> won by toss</div>` : '');
 }
 function openMatch(key){
-  const t = ['home','fixtures','groups','knockout','team','poster','evlist','shoot'].find(x => !$('tab-' + x).classList.contains('hidden'));
+  const t = ['home','fixtures','groups','team','poster','evlist','shoot'].find(x => !$('tab-' + x).classList.contains('hidden'));
   if (t) prevTab = t;
   currentMatch = key; renderMatch(); showTab('match');
 }
@@ -1134,8 +1147,7 @@ function suspensions(){
       const mine = (S.cards[m.key] || []).filter(c => c.player && c.player.toLowerCase() + '|' + c.team === pk);
       if (mine.some(c => c.color === 'Red')){ pending += RED_BAN; reason = mine.some(c => c.y2) ? 'Second yellow (red)' : 'Red card'; cause = m.key; }
       else {
-        yellows += mine.filter(c => c.color === 'Yellow').length;
-        while (yellows >= YELLOWS_FOR_BAN){ pending++; yellows -= YELLOWS_FOR_BAN; reason = YELLOWS_FOR_BAN + ' yellow cards'; cause = m.key; }
+        // single yellows from different matches do NOT add up to a ban
       }
     }
     for (; pending > 0; pending--) bans.push({...pl, reason, key: null, served: false, cause});
@@ -1150,7 +1162,7 @@ function renderSuspensions(){
     ? `<table><tr><th>#</th><th>Player</th><th>Team</th><th>Reason</th><th>Match affected</th><th>Status</th></tr>${bans.map((r, i) => `<tr class="clk${r.served ? ' cleared' : ''}" onclick="openEvList('susp',${i})">
         <td>${i+1}</td><td>${esc(r.player)}</td><td>${esc(tname(r.team))}</td><td>${esc(r.reason)}</td><td>${esc(mname(r.key))}</td>
         <td>${r.served ? '<span class="badge ok">✅ Cleared</span>' : '<span class="badge bad">🚫 Suspended</span>'}</td></tr>`).join('')}</table>
-       <p class="mut">A red card means a ban for the next match. Every ${YELLOWS_FOR_BAN} yellow cards across matches also mean a ban for the next match. A ban shows as cleared once that match has been played. Tap a row to see the matches involved.</p>`
+       <p class="mut">A red card means a ban for the next match. Two yellow cards in the same match become a red card and also mean a ban for the next match. Single yellows in different matches do not add up. A ban shows as cleared once that match has been played. Tap a row to see the matches involved.</p>`
     : '<p class="mut">No players suspended.</p>');
 }
 /* ---------- squads (stored by team name, so they survive fixture regeneration) ---------- */
@@ -1331,6 +1343,23 @@ function renderScorers(){
     : '<p class="mut">No goals recorded yet.</p>');
 }
 
+/* ---------- team status (still in / out) ---------- */
+function teamStatus(id){
+  const groupDone = S.matches.length && S.matches.every(m => m.hs != null && m.as != null);
+  if (!S.ko){ return groupDone ? {out: true, txt: 'Out · group stage'} : null; }
+  const rounds = koRounds();
+  const inKO = rounds[0].some(m => m.home === id || m.away === id);
+  if (!inKO) return {out: true, txt: 'Out · group stage'};
+  for (const rnd of rounds){
+    const m = rnd.find(x => x.home === id || x.away === id); if (!m) continue;
+    if (m.winner != null && m.winner !== id) return {out: true, txt: 'Out · ' + roundName(rnd.length * 2)};
+  }
+  const pd = podium();
+  if (pd.champ === id) return {out: false, txt: '🏆 Champion'};
+  return {out: false, txt: 'In knockout'};
+}
+const statusCell = id => { const s = teamStatus(id); return !s ? '' : `<span class="badge ${s.out ? 'bad' : 'ok'}">${s.out ? '❌ ' : ''}${esc(s.txt)}</span>`; };
+
 /* ---------- schedule ---------- */
 // full ordered match list: group matches (interleaved across groups) then knockout rounds
 function allMatches(){
@@ -1488,21 +1517,52 @@ function renderFixtures(){
     [['sbG', false], ['sbK', true]].forEach(([id, ko]) => { const b = $(id); if (b) makeSortable(b, '.sortit', keys => applyOrder(keys, ko)); });
     return;
   }
-  let last = null, html = '';
-  allMatches().forEach(m => {
-    const dk = m.when.toDateString();
-    if (dk !== last){ if (last) html += '</div>'; html += `<div class="card"><h3 class="dayh">${m.when.toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'})}</h3>`; last = dk; }
-    const mv = '';
-    const sched = isAdmin && !orderMode
-      ? `<input type="datetime-local" value="${toLocalInput(m.when)}" onchange="setSched('${m.key}','when',this.value)">`
-      : `<b>🕒 ${m.when.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}</b>`;
-    const pen = m.ph != null && m.pa != null && m.hs === m.as ? ` <span class="mut">(pens ${m.ph}–${m.pa})</span>` : '';
-    const score = `<b class="fxscore">${m.hs ?? '–'} : ${m.as ?? '–'}</b>${pen}`;
-    html += `<div class="fx"><div class="fxmeta"><span class="badge mno">#${m.no}</span> <span class="badge">${esc(m.stage)}</span> ${m.live ? '<span class="badge admin">LIVE</span>' : ''} ${mv} ${sched}</div>
-      <div class="match"><span class="t r">${esc(m.ready ? tname(m.home) : 'TBD')}</span>${score}<span class="t">${esc(m.ready ? tname(m.away) : 'TBD')}</span>
-      <button class="sec mini" onclick="openMatch('${m.key}')">Details</button></div>${goalLine(m.key)}</div>`;
-  });
-  el.innerHTML = html + '</div>';
+  const all = allMatches(), byKey = {}; all.forEach(m => byKey[m.key] = m);
+  const card = m => {
+    const sched = isAdmin ? `<input type="datetime-local" class="fxdt" value="${toLocalInput(m.when)}" onchange="setSched('${m.key}','when',this.value)">`
+      : `<span class="fxwhen">🕒 ${fmtWhen(m.when)}</span>`;
+    const pen = m.ph != null && m.pa != null && m.hs === m.as ? `<div class="mut" style="text-align:center">Penalties ${m.ph} – ${m.pa}</div>` : '';
+    const done = m.hs != null && m.as != null, hw = done && (m.hs > m.as || (m.hs === m.as && m.ph > m.pa)), aw = done && (m.as > m.hs || (m.hs === m.as && m.pa > m.ph));
+    return `<div class="mcard ${m.live ? 'live' : ''}">
+      <div class="mtop"><span class="badge mno">#${m.no}</span> <span class="badge">${esc(m.label || m.stage)}</span> ${m.live ? '<span class="badge admin">🔴 LIVE</span>' : ''}
+        <span class="mtime">${sched}</span><button class="mini" onclick="openMatch('${m.key}')">${isAdmin ? '✏️ Score / details' : 'Details'}</button></div>
+      <div class="mrow"><span class="t r ${hw ? 'win' : ''}">${m.ready && m.home != null ? teamLink(m.home) : esc(m.ph_h || 'TBD')}</span>
+        <b class="fxscore">${m.hs ?? '–'} : ${m.as ?? '–'}</b>
+        <span class="t ${aw ? 'win' : ''}">${m.ready && m.away != null ? teamLink(m.away) : esc(m.ph_a || 'TBD')}</span></div>${pen}${goalLine(m.key)}</div>`;
+  };
+  let html = '';
+  // group stage, one section per group
+  const gm = all.filter(m => !m.ko);
+  if (gm.length) html += `<div class="card stage"><h2 class="stageh">Group stage</h2>${S.groups.map(g => {
+    const ms = gm.filter(m => m.stage === 'Group ' + g);
+    return ms.length ? `<h3 class="subh">Group ${g}</h3><div class="mgrid">${ms.map(card).join('')}</div>` : ''; }).join('')}</div>`;
+  // knockout rounds: real matches if generated, otherwise placeholders
+  if (S.ko){
+    const kr = koRounds();
+    kr.forEach((rnd, r) => {
+      const items = rnd.map((m, i) => {
+        const key = `k${r}-${i}`, base = byKey[key];
+        const label = shortRound(rnd.length * 2) + (rnd.length > 1 ? ' ' + (r === 0 && S.ko.labels ? S.ko.labels[i] : i + 1) : '');
+        if (base) return card({...base, label});
+        const prev = r ? `Winner ${shortRound(rnd.length * 4)} ` : '';
+        return `<div class="mcard skelc"><div class="mtop"><span class="badge">${label}</span></div>
+          <div class="mrow"><span class="t r">${esc(m.home === null ? 'Bye' : m.home !== undefined ? tname(m.home) : prev + (2 * i + 1))}</span><b class="fxscore">vs</b>
+          <span class="t">${esc(m.away === null ? 'Bye' : m.away !== undefined ? tname(m.away) : prev + (2 * i + 2))}</span></div></div>`;
+      }).join('');
+      html += `<div class="card stage"><h2 class="stageh">${roundName(rnd.length * 2)}</h2><div class="mgrid">${items}</div></div>`;
+    });
+    const t3 = thirdCard(); if (t3) html += t3;
+    html += podiumHtml();
+  } else {
+    const B = bracketData(all);
+    B.forEach(rnd => {
+      html += `<div class="card stage"><h2 class="stageh">${roundName(rnd.length * 2)}</h2><div class="mgrid">${rnd.map(m => `<div class="mcard skelc">
+        <div class="mtop"><span class="badge">${esc(m.tag)}</span></div>
+        <div class="mrow"><span class="t r">${esc(m.h)}</span><b class="fxscore">vs</b><span class="t">${esc(m.a)}</span></div></div>`).join('')}</div>
+        <p class="mut">Teams fill in automatically when the group stage is finished.</p></div>`;
+    });
+  }
+  el.innerHTML = html;
 }
 
 /* ---------- knockout pairing: paired groups (A-B, C-D, ...) ----------
@@ -1528,7 +1588,7 @@ function finalOrder(g){
   return picked.concat(st.filter(r => !ov.includes(r.id)));
 }
 function renderOverride(){
-  const el = $('ovView'); if (!el || !isAdmin) return;
+  const el = $('ovViewFx') || $('ovView'); if (!el || !isAdmin) return;
   const ae = document.activeElement;
   if (ae && el.contains(ae) && (ae.tagName === 'INPUT' || ae.tagName === 'SELECT')) return;
   if (!S.groups.length){ el.innerHTML = ''; el.classList.add('ovClosed'); return; }
@@ -1552,7 +1612,7 @@ function renderOverride(){
     }).join('')}</div>
     <p><button onclick="saveOv()">Save override</button> <span class="mut">If the bracket is already generated, you'll be asked to regenerate it (knockout scores are cleared).</span></p>`);
 }
-function toggleOv(o){ $('ovView').dataset.open = o ? '1' : '0'; document.activeElement && document.activeElement.blur(); renderOverride(); }
+function toggleOv(o){ ($('ovViewFx') || $('ovView')).dataset.open = o ? '1' : '0'; document.activeElement && document.activeElement.blur(); renderOverride(); }
 function saveOv(){
   S.qualOv = S.qualOv || {}; S.qualNote = S.qualNote || {};
   for (const g of S.groups){
@@ -1562,7 +1622,7 @@ function saveOv(){
     S.qualOv[g] = ids.join() === def.join() ? [] : ids;
     S.qualNote[g] = (document.querySelector(`.ovNote[data-g="${g}"]`) || {}).value || '';
   }
-  $('ovView').dataset.open = '0'; save();
+  ($('ovViewFx') || $('ovView')).dataset.open = '0'; save();
   if (S.ko && confirm('Regenerate the knockout bracket with these positions now? Knockout scores will be cleared.')) $('genKO').onclick();
   render();
 }
@@ -2101,7 +2161,7 @@ function resetShoot(){
 function renderShoot(){
   const el = $('shootView'), m = shootKey && getMatch(shootKey);
   if (!m){ el.innerHTML = '<div class="card mut">Match not found.</div>'; return; }
-  if (m.home == null || m.away == null){ el.innerHTML = `<p><button class="sec" onclick="showTab('knockout')">← Back</button></p><div class="card mut">Available once both semi-finals are decided.</div>`; return; }
+  if (m.home == null || m.away == null){ el.innerHTML = `<p><button class="sec" onclick="showTab('fixtures')">← Back</button></p><div class="card mut">Available once both semi-finals are decided.</div>`; return; }
   const ae = document.activeElement; if (ae && el.contains(ae) && ae.tagName === 'INPUT') return;
   const sh = shootOf(shootKey), st = shootState(sh), order = [];
   for (let i = 0; i < st.rounds; i++) order.push(['home', i], ['away', i]);
@@ -2122,7 +2182,7 @@ function renderShoot(){
   const nx = nextIdx >= 0 ? order[nextIdx] : null;
   const status = st.decided ? `<div class="sres">🏆 <b>${esc(tname(st.decided === 'home' ? m.home : m.away))}</b> win the shoot-out ${st.hg} – ${st.ag}${st.ended ? ' <span class="mut">(ended by organizer' + (st.hg === st.ag ? ', level shoot-out' : '') + ')</span>' : ''}</div>`
     : nx ? `<p class="mut" style="text-align:center">${nx[1] >= KICKS ? '⚡ Sudden death · ' : ''}Next kick: <b>${esc(tname(nx[0] === 'home' ? m.home : m.away))}</b> (kick ${nx[1] + 1})</p>` : '';
-  el.innerHTML = `<p><button class="sec" onclick="${shootKey === 'p3' ? "showTab('knockout')" : "openMatch('" + shootKey + "')"}">← Back</button></p>
+  el.innerHTML = `<p><button class="sec" onclick="${shootKey === 'p3' ? "showTab('fixtures')" : "openMatch('" + shootKey + "')"}">← Back</button></p>
     <div class="card"><h2 style="text-align:center;margin-bottom:2px">🥅 Penalty shoot-out</h2>
       <p class="mut" style="text-align:center;margin-top:0">${esc(m.title)} · ${shootKey === 'p3' ? 'Losing semi-finalists – winner finishes 3rd' : 'Full time ' + (m.hs ?? 0) + ' – ' + (m.as ?? 0)}</p>
       <div class="mhead"><b>${esc(tname(m.home))}</b><span>${st.hg} : ${st.ag}</span><b>${esc(tname(m.away))}</b></div>${status}
@@ -2366,7 +2426,8 @@ async function sharePoster(){
 }
 
 /* ---------- tabs & data ---------- */
-function showTab(t){ if ((t === 'setup' || t === 'teamreg') && !isAdmin) t = 'home';
+function showTab(t){ if (t === 'knockout') t = 'fixtures';
+  if ((t === 'setup' || t === 'teamreg') && !isAdmin) t = 'home';
   ['home','login','fixtures','setup','groups','knockout','match','squads','team','history','poster','evlist','shoot','register','teamreg'].forEach(x => $('tab-' + x).classList.toggle('hidden', x !== t));
   document.querySelectorAll('#sideNav [data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === t)); window.scrollTo(0, 0); if (t === 'poster') setTimeout(renderPoster, 0); }
 document.querySelectorAll('#sideNav [data-tab]').forEach(b => b.onclick = () => { showTab(b.dataset.tab); toggleMenu(false); });
