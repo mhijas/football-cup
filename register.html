@@ -46,6 +46,7 @@ td input{margin:0;padding:8px 10px}
 .mbox{background:#fff;border-radius:16px;padding:24px;max-width:420px;width:100%;text-align:center}
 @media (max-width:600px){ .steps{grid-template-columns:repeat(2,1fr)} .card{padding:16px} }
 .ruleImg{display:block;max-width:100%;border-radius:10px;border:1px solid var(--line);margin:0 0 12px}
+.prow{counter-increment:pl}#rgP{counter-reset:pl}.seq{color:var(--mut);font-weight:700;text-align:center;width:40px}.seq::before{content:counter(pl)}
 </style>
 </head>
 <body>
@@ -75,6 +76,7 @@ const EMAILJS = {serviceId: '', templateId: '', publicKey: ''};
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let REGCFG = {}; const maxPlayers = () => +REGCFG.maxPlayers || 0;
 let db, auth, USER = null, REG, RULES = {}, TNAME = 'Tournament', mode = 'request', unsub = null;
 const splitPlayer = s => { const m = String(s).match(/^\s*(\d+)\s+(.*)$/); return m ? [m[1], m[2]] : ['', String(s)]; };
 const showModal = html => { $('mbox').innerHTML = html; $('modal').classList.remove('hidden'); };
@@ -83,6 +85,7 @@ const closeModal = () => $('modal').classList.add('hidden');
 function init(){
   if (!window.firebase || firebaseConfig.apiKey.startsWith('PASTE')){ $('view').innerHTML = '<div class="card err">Registration is not available yet: the Firebase settings are missing in register.html.</div>'; return; }
   firebase.initializeApp(firebaseConfig); db = firebase.firestore(); auth = firebase.auth();
+  db.doc('settings/reg').onSnapshot(s => { REGCFG = s.exists ? s.data() : {}; draw(); }, () => {});
   db.doc('settings/rules').onSnapshot(s => { RULES = s.exists ? s.data() : {}; renderRules(); draw(); }, () => { $('rulesBox').textContent = 'Could not load the rules.'; });
   db.doc('tournaments/_index').get().then(s => {
     const d = s.exists ? s.data() : {}, cur = d.current || 'main', e = (d.list || []).find(x => x.id === cur);
@@ -175,11 +178,17 @@ async function forgot(e){
 function signOut(){ auth.signOut(); mode = 'login'; }
 const rulesVer = () => RULES.updated || 0;
 function prow(n){ const [no, nm] = splitPlayer(n || '');
-  return `<tr><td style="width:90px"><input class="pNo" type="number" min="0" max="999" value="${esc(no)}"></td><td><input class="pNm" value="${esc(nm)}" placeholder="Player name"></td>
-    <td style="width:44px"><button class="danger mini" onclick="this.closest('tr').remove()">✕</button></td></tr>`; }
+  return `<tr class="prow"><td class="seq"></td><td style="width:110px"><input class="pNo" type="number" min="0" max="999" value="${esc(no)}" placeholder="No."></td><td><input class="pNm" value="${esc(nm)}" placeholder="Player name"></td>
+    <td style="width:44px"><button class="danger mini" onclick="this.closest('tr').remove(); plCount()">✕</button></td></tr>`; }
+function addP(){
+  const n = $('rgP').querySelectorAll('tr.prow').length, mx = maxPlayers();
+  if (mx && n >= mx) return alert(`The organizer allows a maximum of ${mx} players per team.`);
+  $('rgP').querySelector('tbody').insertAdjacentHTML('beforeend', prow('')); plCount();
+}
+function plCount(){ const el = $('plCnt'); if (el) el.textContent = $('rgP').querySelectorAll('tr.prow').length + (maxPlayers() ? ' / ' + maxPlayers() : '') + ' players'; }
 function formHtml(){
   const r = REG, locked = r.status === 'submitted' || r.status === 'approved';
-  const players = r.players && r.players.length ? r.players : ['', '', '', '', ''];
+  const players = r.players && r.players.length ? r.players : Array(Math.min(5, maxPlayers() || 5)).fill('');
   const acked = !!r.ack && (r.ackV || 0) === rulesVer();
   const badge = {draft: '<span class="badge">📝 Draft</span>', submitted: '<span class="badge b-sub">⏳ Waiting for organizer approval</span>',
     approved: '<span class="badge b-ok">✅ Approved</span>', rejected: '<span class="badge b-bad">✏️ Changes requested</span>'}[r.status || 'draft'];
@@ -189,10 +198,10 @@ function formHtml(){
       ${r.status === 'approved' ? '<p>🎉 Your team is registered. You can update your squad later from the tournament app (sign in there with the same email and password).</p>' : ''}
       <p class="mut">Team manager: <b>${esc(r.name)}</b> · ${esc(r.email || r.id)} · ${esc(r.phone || '')}</p>
       <label>Team name<input id="rgTeam" value="${esc(r.team || '')}" ${locked ? 'disabled' : ''}></label></div>
-    <div class="card"><h2>👥 Players</h2>
-      <table id="rgP"><tr><th>No.</th><th>Player name</th>${locked ? '' : '<th></th>'}</tr>
-      ${locked ? players.filter(Boolean).map(n => { const [no, nm] = splitPlayer(n); return `<tr><td>${esc(no)}</td><td>${esc(nm)}</td></tr>`; }).join('') : players.map(prow).join('')}</table>
-      ${locked ? '' : `<p><button class="sec mini" onclick="$('rgP').querySelector('tbody').insertAdjacentHTML('beforeend', prow(''))">+ Add player</button></p>`}</div>
+    <div class="card"><h2>👥 Players <span class="badge" id="plCnt">${players.filter(Boolean).length}${maxPlayers() ? ' / ' + maxPlayers() : ''} players</span></h2>${maxPlayers() ? `<p class="mut">Maximum ${maxPlayers()} players. Enter each player's jersey number and name.</p>` : '<p class="mut">Enter each player\'s jersey number and name.</p>'}
+      <table id="rgP"><tr><th style="width:40px">#</th><th>Jersey No.</th><th>Player name</th>${locked ? '' : '<th></th>'}</tr>
+      ${locked ? players.filter(Boolean).map((n, i) => { const [no, nm] = splitPlayer(n); return `<tr><td>${i + 1}</td><td>${esc(no)}</td><td>${esc(nm)}</td></tr>`; }).join('') : players.map(prow).join('')}</table>
+      ${locked ? '' : `<p><button class="sec mini" onclick="addP()">+ Add player</button></p>`}</div>
     <div class="card"><h2>✅ Accept the match rules</h2><p class="mut">Read the match rules (below) before submitting.</p>
       <label class="ack"><input type="checkbox" id="rgAck" ${acked ? 'checked' : ''} ${locked ? 'disabled' : ''}> I have read the match rules and accept them on behalf of my team.</label>
       ${r.ack && !acked && !locked ? '<div class="err">The rules have been updated since you accepted them. Please read them and tick the box again.</div>' : ''}</div>
@@ -205,6 +214,7 @@ async function saveReg(submit){
   const rows = [...$('rgP').querySelectorAll('tr')].slice(1).map(tr => [tr.querySelector('.pNo').value.trim(), tr.querySelector('.pNm').value.trim()]).filter(x => x[1]);
   const nos = rows.map(x => x[0]).filter(Boolean);
   if (new Set(nos).size !== nos.length) return alert('Two players have the same jersey number.');
+  if (maxPlayers() && rows.length > maxPlayers()) return alert(`Maximum ${maxPlayers()} players per team. Remove ${rows.length - maxPlayers()} player(s).`);
   const players = rows.map(([no, nm]) => no ? no + ' ' + nm : nm), ack = $('rgAck').checked;
   if (submit){
     if (!team) return alert('Enter your team name.');
@@ -241,7 +251,7 @@ function copyHtml(r){
       <tr><td style="padding:4px 16px 4px 0"><b>Submitted</b></td><td>${r.submittedAt ? new Date(r.submittedAt).toLocaleString() : '–'}</td></tr>
       <tr><td style="padding:4px 16px 4px 0"><b>Status</b></td><td>${esc(st)}</td></tr></table>
     <h3 style="margin:8px 0">Players (${(r.players || []).length})</h3>
-    <table style="border-collapse:collapse;min-width:380px"><tr><th ${td}>#</th><th ${td}>No.</th><th ${td}>Player name</th></tr>${rows}</table>
+    <table style="border-collapse:collapse;min-width:380px"><tr><th ${td}>#</th><th ${td}>Jersey No.</th><th ${td}>Player name</th></tr>${rows}</table>
     <p style="margin-top:16px"><b>Match rules accepted:</b> ${r.ack ? 'Yes, on ' + new Date(r.ackAt).toLocaleString() : 'No'}</p></div>`;
 }
 function printReg(){
