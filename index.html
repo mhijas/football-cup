@@ -1170,7 +1170,7 @@ function squadTeams(){
   const list = S.teams.map(t => ({...t, id: String(t.id)}));
   const have = new Set(list.map(t => sqKey(t.name).toLowerCase()));
   const extra = new Set();
-  Object.keys(S.squads || {}).forEach(n => { if (n && !have.has(sqKey(n).toLowerCase()) && (S.squads[n] || []).length) extra.add(n); });
+  (REGCFG.approvedTeams || []).forEach(n => { if (n && !have.has(sqKey(n).toLowerCase())) extra.add(n); });
   if (role === 'manager' && myTeam && !have.has(sqKey(myTeam).toLowerCase())) extra.add(myTeam);
   let k = 0; [...extra].sort().forEach(n => { have.add(sqKey(n).toLowerCase()); list.push({id: 'x' + (k++), name: n, group: null}); });
   return list;
@@ -1612,7 +1612,7 @@ function regListen(){
   const em = auth.currentUser.email.toLowerCase();
   if (isAdmin){
     unsubReg.push(db.collection('regRequests').onSnapshot(s => { REQS = []; s.forEach(d => REQS.push({id: d.id, ...d.data()})); safeRender(); }, e => console.warn(e)));
-    unsubReg.push(db.collection('registrations').onSnapshot(s => { REGS = []; s.forEach(d => REGS.push({id: d.id, ...d.data()})); safeRender(); }, e => console.warn(e)));
+    unsubReg.push(db.collection('registrations').onSnapshot(s => { REGS = []; s.forEach(d => REGS.push({id: d.id, ...d.data()})); syncApproved(); safeRender(); }, e => console.warn(e)));
   } else if (role === 'manager'){
     MYREG = undefined;
     unsubReg.push(db.collection('registrations').doc(em).onSnapshot(s => {
@@ -1850,6 +1850,13 @@ async function restoreMgr(email){
   const r = regById(email), team = r && r.status === 'approved' ? r.team : null;
   if (!confirm(`Restore ${email} as team manager${team ? ' of ' + team : ''}?`)) return;
   try { await db.collection('roles').doc(email).set({role: 'manager', team}); loadRoles(); if (!team) changeMgrTeam(email); } catch(e){ alert('Failed: ' + e.message); }
+}
+// public list of approved registered teams (so viewers see them on Squads); kept in sync by organizers
+function syncApproved(){
+  if (!isAdmin || !online) return;
+  const names = [...new Set(REGS.filter(r => r.status === 'approved' && r.team).map(r => r.team.trim()))].sort();
+  const cur = [...(REGCFG.approvedTeams || [])].sort();
+  if (names.join('|') !== cur.join('|')) db.doc('settings/reg').set({approvedTeams: names}, {merge: true}).catch(e => console.warn(e));
 }
 async function saveMaxPl(){
   const v = parseInt($('maxPl').value) || 0;
