@@ -229,6 +229,16 @@ body.nosel,body.nosel *{user-select:none!important;-webkit-user-select:none!impo
 .pname{font-size:1.1rem;font-weight:800;margin-top:4px}
 .third .w{color:#1f7a45}
 @media (max-width:700px){ .podrow{grid-template-columns:1fr} .pod:nth-child(2){order:-1} }
+.okMsg{background:#e3f6ea;color:#1f7a45;border-radius:8px;padding:8px 10px;margin-top:10px;font-size:.9rem}
+.steps{margin:6px 0 4px;padding-left:22px;color:#3b4675;font-size:.92rem;line-height:1.6}
+.rulesText{background:#f7f8fc;border:1px solid var(--line);border-radius:10px;padding:14px;max-height:360px;overflow:auto;line-height:1.55}
+.ack{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-weight:600;cursor:pointer}
+.ack input{width:20px;height:20px;margin-top:1px}
+.flab{display:block;font-weight:600;color:var(--navy);margin-top:10px}
+.flab input{display:block;width:100%;max-width:420px;margin-top:6px;padding:10px 12px;font-size:1rem;border-radius:10px}
+.regRev{background:#f7f8fc!important;margin:10px 0}
+.pdfLink{font-weight:600;color:var(--acc)}
+body:not(.is-admin) .admin-only{display:none!important}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -252,7 +262,7 @@ body.nosel,body.nosel *{user-select:none!important;-webkit-user-select:none!impo
   <button data-tab="poster"><i>🌍</i>Full fixture</button>
   <button data-tab="history"><i>🗄️</i>History</button>
   <div class="navsec admin-only">Organizer</div>
-  <button class="admin-only" data-tab="setup"><i>🗂️</i>Organizer page</button>
+  <button class="admin-only" data-tab="setup"><i>🗂️</i>Organizer page <span id="regBadge"></span></button>
   <div class="navsec">User</div>
   <button id="loginBtn">🔐 Login</button>
 </nav>
@@ -284,12 +294,23 @@ body.nosel,body.nosel *{user-select:none!important;-webkit-user-select:none!impo
       <h2>2. Teams & groups</h2>
       <div id="teamRows" class="mut">Click "Create team list" first.</div>
       <p><button class="sec" id="autoAssign">Auto-assign groups randomly</button>
+         <button class="sec" onclick="useApprovedTeams()">➕ Add approved teams</button>
          <button id="genFixtures">👁️ Preview fixtures</button></p>
       <div id="fxPreview"></div>
     </div>
     <div class="card admin-only">
+      <h2>📝 Team registrations</h2>
+      <p class="mut">Team managers register on a separate page: <a id="regLink" href="register.html" target="_blank">register.html</a>
+        <button class="sec mini" onclick="navigator.clipboard.writeText($('regLink').href).then(() => alert('Registration link copied:\n' + $('regLink').href))">📋 Copy link</button></p>
+      <div id="regAdmin"></div>
+    </div>
+    <div class="card admin-only">
       <h2>🏟️ Tournaments</h2>
       <div id="tournAdmin"></div>
+    </div>
+    <div class="card admin-only">
+      <h2>👤 Organizers</h2>
+      <div id="adminsView"></div>
     </div>
     <div class="card">
       <h2>Team managers</h2>
@@ -319,9 +340,12 @@ body.nosel,body.nosel *{user-select:none!important;-webkit-user-select:none!impo
         <button type="submit" id="lgBtn" style="width:100%;margin-top:8px">Sign in</button>
       </form>
       <p style="text-align:center"><a href="#" id="lgForgot" onclick="forgotPw(event)">Forgot password?</a></p>
-      <p style="text-align:center"><a href="#" onclick="event.preventDefault(); showTab('home')">← Back to home</a></p>
+            <p style="text-align:center"><a href="#" onclick="event.preventDefault(); showTab('home')">← Back to home</a></p>
     </div>
   </section>
+
+  <!-- TEAM REGISTRATION -->
+  <section id="tab-register" class="hidden"><div id="regView"></div></section>
 
   <!-- PENALTY SHOOT-OUT -->
   <section id="tab-shoot" class="hidden"><div id="shootView"></div></section>
@@ -394,6 +418,13 @@ const firebaseConfig = {
   appId: "1:892784450155:web:6f3e5e55b9dedb5f866f2e"
 };
 const DOC_PATH = 'tournaments/main';
+/* =====================================================================
+   MAIN ORGANIZER: always has organizer access (cannot be removed or locked out).
+   Other organizers are added/removed in the app: Organizer page -> Organizers.
+   Must match the email in the Firestore rules (function isOwner).
+   ===================================================================== */
+const ORGANIZERS = ['hijas_nassar@hotmail.com'];
+let ADMINLIST = [];
 const LS_KEY = 'football_tournament_v1';
 let isAdmin = false, online = false, db = null, auth = null;
 let role = null, myTeam = null, SQ = {}, ROLES = [];
@@ -514,16 +545,26 @@ async function load(){
         if (u){
           try {
             const r = await db.collection('roles').doc(u.email.toLowerCase()).get();
-            if (r.exists && r.data().role === 'manager'){ role = 'manager'; myTeam = r.data().team; }
-            else { role = 'admin'; isAdmin = true; loadRoles(); }
-          } catch(e){ role = 'admin'; isAdmin = true; }
+            const em = u.email.toLowerCase();
+            let dbAdmin = false;
+            try { dbAdmin = (await db.collection('admins').doc(em).get()).exists; } catch(e){}
+            if (ORGANIZERS.includes(em) || dbAdmin){ role = 'admin'; isAdmin = true; loadRoles(); loadAdmins(); }
+            else if (r.exists && r.data().role === 'manager'){ role = 'manager'; myTeam = r.data().team; }
+            else if (r.exists && r.data().role === 'disabled'){ alert('This account has been disabled by the organizer.'); await auth.signOut(); }
+            else { alert('This account does not have organizer or team manager access. You can still view the tournament without signing in.'); await auth.signOut(); }
+          } catch(e){
+            if (ORGANIZERS.includes(u.email.toLowerCase())){ role = 'admin'; isAdmin = true; }
+            else { alert('Could not check your access. Please try again.'); await auth.signOut(); }
+          }
         }
+        regListen();
         safeRender();
       });
       db.collection('squads').onSnapshot(snap => {
         SQ = {}; snap.forEach(d => { const x = d.data(); if (x.team) SQ[x.team] = x.players || []; });
         if (!isArchived()) S.squads = Object.assign({}, S.squads || {}, SQ); safeRender();
       }, err => console.warn(err));
+      db.doc('settings/rules').onSnapshot(s => { RULES = s.exists ? s.data() : {}; safeRender(); }, e => console.warn(e));
       db.doc('tournaments/_index').onSnapshot(snap => {
         const d = snap.exists ? snap.data() : {};
         IDX = {current: d.current || 'main', list: d.list || []};
@@ -765,12 +806,13 @@ function render(){
   try { let ch = false; Object.keys(S.cards || {}).forEach(k => { if (mergeYellows(k)) ch = true; }); if (ch && isAdmin) save(); } catch(e){}
   try { autoKO(); } catch(e){ console.warn(e); }
   S.goals = S.goals || {}; S.cards = S.cards || {}; S.squads = S.squads || {}; S.fouls = S.fouls || {}; S.clocks = S.clocks || {};
-  try { renderConceded(); renderScorers(); renderCards(); renderSuspensions(); renderSquads(); renderHome(); try { $('podG').innerHTML = podiumHtml(); } catch(e){} renderFixtures(); renderHistory(); renderTournAdmin(); renderArch(); renderPoster(); if (!$('tab-team').classList.contains('hidden')) renderTeam(); if (!$('tab-evlist').classList.contains('hidden')) renderEvList(); if (!$('tab-shoot').classList.contains('hidden')) renderShoot(); try { renderOverride(); } catch(e){} if (isAdmin) renderRoles();
+  try { renderConceded(); renderScorers(); renderCards(); renderSuspensions(); renderSquads(); renderRegister(); renderRegAdmin(); renderRegBadge(); renderHome(); try { $('podG').innerHTML = podiumHtml(); } catch(e){} renderFixtures(); renderHistory(); renderTournAdmin(); renderArch(); renderPoster(); if (!$('tab-team').classList.contains('hidden')) renderTeam(); if (!$('tab-evlist').classList.contains('hidden')) renderEvList(); if (!$('tab-shoot').classList.contains('hidden')) renderShoot(); try { renderOverride(); } catch(e){} if (isAdmin){ renderRoles(); renderAdmins(); }
   $('brandName').textContent = S.name || 'Tournament'; if (currentMatch && !$('tab-match').classList.contains('hidden')) renderMatch(); } catch(e){ console.warn(e); }
   $('title').textContent = '⚽ ' + (S.name || 'Football Tournament');
   $('modeBadge').textContent = isAdmin ? 'Admin' : role === 'manager' ? 'Manager · ' + (myTeam || '?') : 'Viewer';
   $('modeBadge').className = 'badge' + (isAdmin ? ' admin' : '');
   $('loginBtn').textContent = (isAdmin || role) ? '🚪 Log out' : '🔐 Login';
+  document.body.classList.toggle('is-admin', !!isAdmin);
   document.querySelectorAll('.admin-only').forEach(e => e.classList.toggle('hidden', !isAdmin));
   if (!isAdmin && !$('tab-setup').classList.contains('hidden')) showTab('home');
   $('tName').value = S.name; $('nQual').value = S.qualifiers;
@@ -1141,6 +1183,50 @@ async function saveSquad(btn){
     S.squads[name] = players; t.blur(); render(); alert('Squad saved for ' + name + '.');
   } catch(e){ alert('Save failed: ' + e.message); }
 }
+/* ---------- organizers (stored in the database) ---------- */
+async function loadAdmins(){
+  if (!online) return;
+  try { const s = await db.collection('admins').get(); ADMINLIST = []; s.forEach(d => ADMINLIST.push({email: d.id, ...d.data()})); renderAdmins(); } catch(e){ console.warn(e); }
+}
+function renderAdmins(){
+  const el = $('adminsView'); if (!el) return;
+  if (document.activeElement && el.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
+  if (!online){ el.innerHTML = '<p class="mut">Available once Firebase is configured.</p>'; return; }
+  const me = auth.currentUser ? auth.currentUser.email.toLowerCase() : '', owner = ORGANIZERS.includes(me);
+  const rows = ORGANIZERS.map(e => ({email: e, main: true})).concat(ADMINLIST.filter(a => !ORGANIZERS.includes(a.email)));
+  el.innerHTML = `<table><tr><th>Email</th><th>Added</th><th></th></tr>${rows.map(a => `<tr><td style="text-align:left">${esc(a.email)} ${a.email === me ? '<span class="badge">You</span>' : ''}</td>
+      <td>${a.main ? '<span class="badge mno">Main organizer</span>' : (a.by ? 'by ' + esc(a.by) : '') + (a.at ? ' · ' + new Date(a.at).toLocaleDateString() : '')}</td>
+      <td>${a.main || !owner ? '' : `<button class="danger mini" onclick="delAdmin('${esc(a.email)}')">Remove</button>`}</td></tr>`).join('')}</table>
+    ${owner ? `<p><input id="adEmail" type="email" placeholder="organizer email" style="width:240px"> <button onclick="addAdmin()">➕ Add organizer</button></p>`
+      : '<p class="mut">🔒 Only the main organizer can add or remove organizers.</p>'}
+    <p class="mut">Organizers have full access. Each new organizer needs a login: create it in Firebase (Authentication → Users → Add user), or use <b>Send password email</b> below after adding them.
+      An organizer email should not also be used as a team manager.</p>`;
+}
+async function addAdmin(){
+  if (!ORGANIZERS.includes(auth.currentUser.email.toLowerCase())) return alert('Only the main organizer can add organizers.');
+  const email = $('adEmail').value.trim().toLowerCase();
+  if (!/^\S+@\S+\.\S+$/.test(email)) return alert('Enter a valid email.');
+  if (ORGANIZERS.includes(email) || ADMINLIST.some(a => a.email === email)) return alert('This email is already an organizer.');
+  const mgr = ROLES.find(r => r.email === email && r.role === 'manager');
+  if (mgr && !confirm(`${email} is the team manager of ${mgr.team}. Making them an organizer gives them full access. Continue?`)) return;
+  try {
+    await db.collection('admins').doc(email).set({by: auth.currentUser.email.toLowerCase(), at: Date.now()});
+    $('adEmail').value = ''; await loadAdmins();
+    if (confirm(`${email} is now an organizer.\n\nSend them an email to set their password? (Only works if they already have a login in Firebase Authentication.)`)){
+      try { await auth.sendPasswordResetEmail(email); alert('Password email sent.'); } catch(e){ alert('Could not send: ' + e.message + '\nCreate their login in Firebase → Authentication → Users first.'); }
+    }
+  } catch(e){ alert('Failed: ' + e.message); }
+}
+async function delAdmin(email){
+  if (!ORGANIZERS.includes(auth.currentUser.email.toLowerCase())) return alert('Only the main organizer can remove organizers.');
+  const me = auth.currentUser.email.toLowerCase();
+  if (!confirm(email === me ? 'Remove YOUR OWN organizer access? You will be signed out.' : `Remove organizer access for ${email}?`)) return;
+  try {
+    await db.collection('admins').doc(email).delete(); await loadAdmins();
+    if (email === me){ await auth.signOut(); location.reload(); }
+  } catch(e){ alert('Failed: ' + e.message); }
+}
+
 /* ---------- team manager accounts (admin) ---------- */
 async function loadRoles(){
   if (!online) return;
@@ -1158,11 +1244,12 @@ function renderRoles(){
 async function addRole(){
   const email = $('rEmail').value.trim().toLowerCase(), team = $('rTeam').value;
   if (!email.includes('@')) return alert('Enter a valid email.');
+  if (ORGANIZERS.includes(email) || ADMINLIST.some(a => a.email === email)) return alert('This email is an organizer. Use a different email for the team manager.');
   try { await db.collection('roles').doc(email).set({role: 'manager', team}); loadRoles(); } catch(e){ alert('Failed: ' + e.message); }
 }
 async function delRole(email){
   if (!confirm('Remove manager ' + email + '?')) return;
-  try { await db.collection('roles').doc(email).delete(); loadRoles(); } catch(e){ alert('Failed: ' + e.message); }
+  try { await db.collection('roles').doc(email).set({role: 'disabled', team: null}); loadRoles(); alert('Manager removed. To delete the login completely, also delete the user in Firebase → Authentication → Users.'); } catch(e){ alert('Failed: ' + e.message); }
 }
 function renderCards(){
   const t = {};
@@ -1473,6 +1560,286 @@ function koSkeleton(){
     cur = next; teams /= 2; lab = cur.map((_, i) => i + 1);
   }
   return `<div style="width:100%"><p class="mut">📋 Knockout path. Teams fill in automatically as soon as all group matches are finished.</p><div class="bracket">${html}</div></div>`;
+}
+
+/* =====================================================================
+   TEAM REGISTRATION PORTAL
+   OPTIONAL: to email a copy of the registration form to the team manager,
+   create a free EmailJS account and paste the 3 values here (see setup guide).
+   ===================================================================== */
+const EMAILJS = {serviceId: '', templateId: '', publicKey: ''};
+let REQS = [], REGS = [], MYREG = null, RULES = {}, unsubReg = [];
+const regById = id => REGS.find(x => x.id === id);
+function regListen(){
+  unsubReg.forEach(u => { try { u(); } catch(e){} }); unsubReg = []; REQS = []; REGS = []; MYREG = null;
+  if (!online || !auth.currentUser) return;
+  const em = auth.currentUser.email.toLowerCase();
+  if (isAdmin){
+    unsubReg.push(db.collection('regRequests').onSnapshot(s => { REQS = []; s.forEach(d => REQS.push({id: d.id, ...d.data()})); safeRender(); }, e => console.warn(e)));
+    unsubReg.push(db.collection('registrations').onSnapshot(s => { REGS = []; s.forEach(d => REGS.push({id: d.id, ...d.data()})); safeRender(); }, e => console.warn(e)));
+  } else if (role === 'manager'){
+    MYREG = undefined;
+    unsubReg.push(db.collection('registrations').doc(em).onSnapshot(s => {
+      MYREG = s.exists ? {id: s.id, ...s.data()} : null;
+      if (MYREG && MYREG.status === 'approved' && MYREG.team) myTeam = MYREG.team;
+      safeRender();
+    }, e => { console.warn(e); MYREG = null; safeRender(); }));
+  }
+}
+const statusBadge = s => ({draft: '<span class="badge">📝 Draft</span>', submitted: '<span class="badge admin">⏳ Waiting for approval</span>',
+  approved: '<span class="badge ok">✅ Approved</span>', rejected: '<span class="badge bad">✏️ Changes requested</span>'}[s || 'draft']);
+function rulesHtml(){
+  if (!RULES.text && !RULES.pdf) return '<p class="mut">The organizer has not published the match rules yet.</p>';
+  return `${RULES.text ? `<div class="rulesText">${esc(RULES.text).replace(/\n/g, '<br>')}</div>` : ''}
+    ${RULES.pdf ? `<p><a class="pdfLink" href="${RULES.pdf}" download="${esc(RULES.pdfName || 'match-rules.pdf')}">📄 Download ${esc(RULES.pdfName || 'match rules (PDF)')}</a></p>` : ''}
+    ${RULES.updated ? `<p class="mut">Last updated ${new Date(RULES.updated).toLocaleString()}</p>` : ''}`;
+}
+function renderRegBadge(){
+  const n = isAdmin ? REQS.filter(r => r.status === 'pending').length + REGS.filter(r => r.status === 'submitted').length : 0;
+  const b = $('regBadge'); if (b) b.innerHTML = n ? `<span class="badge admin">${n}</span>` : '';
+}
+
+/* ----- public + team manager view ----- */
+function renderRegister(){
+  const el = $('regView'); if (!el) return;
+  const ae = document.activeElement; if (ae && el.contains(ae) && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) return;
+  const rulesCard = `<div class="card"><h2>📜 Match rules</h2>${rulesHtml()}</div>`;
+  if (!online){ el.innerHTML = '<div class="card mut">Team registration needs the online database (Firebase) to be set up.</div>'; return; }
+  if (isAdmin){
+    el.innerHTML = `<div class="card"><h2>📝 Team registration</h2><p class="mut">You are signed in as organizer. Approve requests and registrations on the
+      <a href="#" onclick="event.preventDefault(); showTab('setup')">Organizer page</a>. Team managers see the registration form here.</p></div>` + rulesCard;
+    return;
+  }
+  if (role === 'manager'){ el.innerHTML = managerRegHtml(); return; }
+  el.innerHTML = `<div class="card loginCard" style="max-width:540px">
+      <div class="lgIcon">📝</div><h2 style="text-align:center;margin-bottom:4px">Register your team</h2>
+      <ol class="steps"><li><b>Request access</b> with your details below.</li><li>When the organizer approves, you get an <b>email to set your password</b>.</li>
+        <li><b>Sign in</b>, enter your team and players, accept the match rules and submit.</li><li>The organizer reviews and <b>approves your team</b>.</li></ol>
+      <form onsubmit="sendRegRequest(event)">
+        <label>Team manager name<input id="rqName" autocomplete="name"></label>
+        <label>Email<input id="rqEmail" type="email" autocomplete="email" placeholder="you@example.com"></label>
+        <label>Phone number<input id="rqPhone" type="tel" autocomplete="tel" placeholder="+971 50 123 4567"></label>
+        <label>Team name <span class="mut">(optional)</span><input id="rqTeam"></label>
+        <div id="rqMsg" class="hidden"></div>
+        <button type="submit" id="rqBtn" style="width:100%;margin-top:12px">📨 Request registration</button>
+      </form>
+      <p style="text-align:center" class="mut">Already approved? <a href="#" onclick="event.preventDefault(); $('loginBtn').onclick()">Sign in</a></p></div>` + rulesCard;
+}
+async function sendRegRequest(e){
+  e.preventDefault();
+  const name = $('rqName').value.trim(), email = $('rqEmail').value.trim().toLowerCase(), phone = $('rqPhone').value.trim(), team = $('rqTeam').value.trim();
+  const msg = (t, ok) => { const m = $('rqMsg'); m.className = ok ? 'okMsg' : 'lgErr'; m.textContent = t; };
+  if (!name) return msg('Enter your name.');
+  if (!/^\S+@\S+\.\S+$/.test(email)) return msg('Enter a valid email address.');
+  if (!/^[+\d][\d\s\-()]{6,}$/.test(phone)) return msg('Enter a valid phone number.');
+  $('rqBtn').disabled = true;
+  try {
+    await db.collection('regRequests').doc(email).set({name, email, phone, team, status: 'pending', at: Date.now()});
+    ['rqName', 'rqEmail', 'rqPhone', 'rqTeam'].forEach(i => $(i).value = '');
+    msg('✅ Request sent. You will get an email to set your password once the organizer approves it (check your spam folder too).', true);
+  } catch(err){
+    msg(err.code === 'permission-denied' ? 'A request for this email already exists. Please wait for the organizer to review it.' : 'Could not send the request: ' + err.message);
+  } finally { $('rqBtn').disabled = false; }
+}
+function managerRegHtml(){
+  const r = MYREG;
+  if (r === undefined) return '<div class="card mut">Loading your registration…</div>';
+  if (!r) return `<div class="card"><h2>📝 Team registration</h2><p class="mut">There is no registration form for your account (you were probably added directly by the organizer).
+    You can manage your squad on the <a href="#" onclick="event.preventDefault(); showTab('squads')">Squads</a> page.</p></div>`;
+  const locked = r.status === 'submitted' || r.status === 'approved';
+  const players = r.players && r.players.length ? r.players : ['', '', '', '', ''];
+  const acked = !!r.ack && (r.ackV || 0) === (RULES.updated || 0);
+  return `<div class="card"><h2 style="margin-bottom:6px">📝 Team registration</h2>${statusBadge(r.status)}
+      ${r.status === 'rejected' && r.note ? `<div class="lgErr">Organizer's note: ${esc(r.note)}</div>` : ''}
+      ${r.status === 'submitted' ? '<p class="mut">Your registration is with the organizer. You will be able to edit it again only if changes are requested.</p>' : ''}
+      ${r.status === 'approved' ? `<p>🎉 Your team is registered. You can update your squad later on the <a href="#" onclick="event.preventDefault(); showTab('squads')">Squads</a> page.</p>` : ''}
+      <p class="mut">Team manager: <b>${esc(r.name)}</b> · ${esc(r.email || r.id)} · ${esc(r.phone || '')}</p>
+      <label class="flab">Team name<input id="rgTeam" value="${esc(r.team || '')}" ${locked ? 'disabled' : ''}></label></div>
+    <div class="card"><h2>👥 Players</h2>
+      <table id="rgPlayers" class="sqTable"><tr><th style="width:80px">No.</th><th>Player name</th>${locked ? '' : '<th></th>'}</tr>
+      ${locked ? players.filter(Boolean).map(n => { const [no, nm] = splitPlayer(n); return `<tr><td>${esc(no)}</td><td>${esc(nm)}</td></tr>`; }).join('') : players.map(n => sqRow(n)).join('')}</table>
+      ${locked ? '' : `<p><button class="sec mini" onclick="$('rgPlayers').querySelector('tbody').insertAdjacentHTML('beforeend', sqRow(''))">+ Add player</button></p>`}</div>
+    <div class="card"><h2>📜 Match rules</h2>${rulesHtml()}
+      <label class="ack"><input type="checkbox" id="rgAck" ${acked ? 'checked' : ''} ${locked ? 'disabled' : ''}> I have read the match rules and accept them on behalf of my team.</label>
+      ${r.ack && !acked && !locked ? '<p class="lgErr">The rules have been updated since you accepted them. Please read them and tick the box again.</p>' : ''}</div>
+    <div class="card">${locked ? '' : `<button class="sec" onclick="saveReg(false)">💾 Save draft</button> <button onclick="saveReg(true)">📨 Submit for approval</button> `}
+      ${r.submittedAt ? `<button class="sec" onclick="printReg(MYREG)">📄 Download / print my copy</button>
+        <p class="mut">Submitted ${new Date(r.submittedAt).toLocaleString()}${r.copySent ? ' · a copy was emailed to ' + esc(r.email || r.id) : ''}</p>` : ''}</div>`;
+}
+async function saveReg(submit){
+  const team = $('rgTeam').value.trim();
+  const rows = [...$('rgPlayers').querySelectorAll('tr')].slice(1)
+    .map(tr => [(tr.querySelector('.sqNo') || {}).value?.trim() || '', (tr.querySelector('.sqName') || {}).value?.trim() || '']).filter(x => x[1]);
+  const nos = rows.map(x => x[0]).filter(Boolean);
+  if (new Set(nos).size !== nos.length) return alert('Two players have the same jersey number.');
+  const players = rows.map(([no, nm]) => no ? no + ' ' + nm : nm), ack = $('rgAck').checked;
+  if (submit){
+    if (!team) return alert('Enter your team name.');
+    if (!players.length) return alert('Add at least one player.');
+    if (!RULES.text && !RULES.pdf) return alert('The organizer has not published the match rules yet. Save a draft and submit once the rules are available.');
+    if (!ack) return alert('Please read the match rules and tick the box to accept them.');
+    if (!confirm('Submit your registration to the organizer? You cannot change it while it is being reviewed.')) return;
+  }
+  const data = {team, players, ack, ackV: ack ? (RULES.updated || 0) : null, ackAt: ack ? (MYREG.ack && MYREG.ackV === (RULES.updated || 0) ? MYREG.ackAt : Date.now()) : null,
+    status: submit ? 'submitted' : 'draft', updated: Date.now()};
+  if (submit) Object.assign(data, {submittedAt: Date.now(), copySent: false});
+  try {
+    document.activeElement && document.activeElement.blur && document.activeElement.blur();
+    await db.collection('registrations').doc(MYREG.id).set(data, {merge: true});
+    if (!submit) return alert('Draft saved.');
+    const copy = {...MYREG, ...data}, sent = await emailCopy(copy);
+    if (sent) await db.collection('registrations').doc(MYREG.id).set({copySent: true}, {merge: true}).catch(() => {});
+    showModal(`<div class="lgIcon">📨</div><h2 style="text-align:center">Registration submitted</h2>
+      <p style="text-align:center">The organizer will review <b>${esc(team)}</b>.</p>
+      <p class="mut" style="text-align:center">${sent ? 'A copy of your registration has been emailed to ' + esc(copy.email || copy.id) + '.' : 'Download your copy of the registration form below.'}</p>
+      <p style="text-align:center"><button class="sec" onclick="printReg(MYREG)">📄 Download / print copy</button> <button onclick="closeModal()">OK</button></p>`);
+  } catch(e){ alert('Save failed: ' + e.message); }
+}
+function regCopyHtml(r){
+  const td = 'style="border:1px solid #cfd6e6;padding:6px 10px"';
+  const rows = (r.players || []).map((pl, i) => { const [no, nm] = splitPlayer(pl); return `<tr><td ${td}>${i + 1}</td><td ${td}>${esc(no)}</td><td ${td}>${esc(nm)}</td></tr>`; }).join('');
+  return `<div style="font-family:system-ui,Segoe UI,Arial,sans-serif;color:#1b2343;max-width:680px">
+    <div style="background:#13235b;color:#fff;padding:16px 20px;border-radius:10px"><div style="font-size:20px;font-weight:800">${esc(S.name || 'Tournament')}</div>
+      <div style="opacity:.85">Team registration form</div></div>
+    <table style="border-collapse:collapse;margin:16px 0">
+      <tr><td style="padding:4px 16px 4px 0"><b>Team</b></td><td>${esc(r.team)}</td></tr>
+      <tr><td style="padding:4px 16px 4px 0"><b>Team manager</b></td><td>${esc(r.name)}</td></tr>
+      <tr><td style="padding:4px 16px 4px 0"><b>Email</b></td><td>${esc(r.email || r.id)}</td></tr>
+      <tr><td style="padding:4px 16px 4px 0"><b>Phone</b></td><td>${esc(r.phone || '')}</td></tr>
+      <tr><td style="padding:4px 16px 4px 0"><b>Submitted</b></td><td>${r.submittedAt ? new Date(r.submittedAt).toLocaleString() : '–'}</td></tr>
+      <tr><td style="padding:4px 16px 4px 0"><b>Status</b></td><td>${esc({draft: 'Draft', submitted: 'Waiting for approval', approved: 'Approved', rejected: 'Changes requested'}[r.status] || r.status)}</td></tr></table>
+    <h3 style="margin:8px 0">Players (${(r.players || []).length})</h3>
+    <table style="border-collapse:collapse;min-width:380px"><tr><th ${td}>#</th><th ${td}>No.</th><th ${td}>Player name</th></tr>${rows}</table>
+    <p style="margin-top:16px"><b>Match rules accepted:</b> ${r.ack ? 'Yes, on ' + new Date(r.ackAt).toLocaleString() : 'No'}</p></div>`;
+}
+function printReg(r){
+  if (!r) return;
+  const w = window.open('', '_blank'); if (!w) return alert('Please allow pop-ups to download the copy.');
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Registration - ${esc(r.team || '')}</title></head><body style="padding:24px">${regCopyHtml(r)}
+    <p style="font-family:Arial;color:#888;font-size:12px;margin-top:20px">Use your browser's print option and choose "Save as PDF" to keep a copy.</p>
+    <script>setTimeout(function(){ print(); }, 400)<\/script></body></html>`);
+  w.document.close();
+}
+async function emailCopy(r){
+  if (!EMAILJS.serviceId || !EMAILJS.templateId || !EMAILJS.publicKey) return false;
+  try {
+    const res = await fetch('https://api.emailjs.com/api/v1.0/email/send', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({service_id: EMAILJS.serviceId, template_id: EMAILJS.templateId, user_id: EMAILJS.publicKey,
+        template_params: {to_email: r.email || r.id, to_name: r.name, tournament: S.name || 'Tournament', team: r.team, phone: r.phone || '',
+          players: (r.players || []).map((pl, i) => (i + 1) + '. ' + pl).join('\n'),
+          rules_ack: r.ack ? 'Yes, ' + new Date(r.ackAt).toLocaleString() : 'No', submitted: new Date(r.submittedAt).toLocaleString(), form_html: regCopyHtml(r)}})});
+    return res.ok;
+  } catch(e){ console.warn(e); return false; }
+}
+
+/* ----- organizer view ----- */
+function renderRegAdmin(){
+  const el = $('regAdmin'); if (!el || !isAdmin) return;
+  const ae = document.activeElement; if (ae && el.contains(ae) && ['INPUT', 'TEXTAREA'].includes(ae.tagName)) return;
+  if (!online){ el.innerHTML = '<p class="mut">Available once Firebase is set up.</p>'; return; }
+  const pend = REQS.filter(r => r.status === 'pending').sort((a, b) => a.at - b.at);
+  const subm = REGS.filter(r => r.status === 'submitted'), rest = REGS.filter(r => r.status !== 'submitted');
+  const card = r => `<div class="card regRev">
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center"><b style="font-size:1.05rem">${esc(r.team)}</b>${statusBadge(r.status)}</div>
+      <p class="mut" style="margin:6px 0">${esc(r.name)} · ${esc(r.id)} · ${esc(r.phone || '')} · submitted ${new Date(r.submittedAt).toLocaleString()}</p>
+      <p style="margin:6px 0">${(r.players || []).length} players · Match rules ${r.ack ? (r.ackV === (RULES.updated || 0) ? 'accepted ✅' : 'accepted, but an older version ⚠️') : 'not accepted ❌'}</p>
+      <details><summary>Show players</summary><ol>${(r.players || []).map(x => `<li>${esc(x)}</li>`).join('')}</ol></details>
+      <p><button onclick="approveReg('${esc(r.id)}')">✅ Approve team</button> <button class="danger" onclick="rejectReg('${esc(r.id)}')">✏️ Request changes</button>
+        <button class="sec mini" onclick="printReg(regById('${esc(r.id)}'))">📄 Print</button></p></div>`;
+  el.innerHTML = `
+    <h3>1. Access requests ${pend.length ? `<span class="badge admin">${pend.length} new</span>` : ''}</h3>
+    ${pend.length ? `<table><tr><th>Manager</th><th>Email</th><th>Phone</th><th>Team</th><th>Requested</th><th></th></tr>${pend.map(r => `<tr>
+        <td>${esc(r.name)}</td><td>${esc(r.email)}</td><td>${esc(r.phone)}</td><td>${esc(r.team || '–')}</td><td>${new Date(r.at).toLocaleDateString()}</td>
+        <td style="white-space:nowrap"><button class="mini" onclick="approveReq('${esc(r.id)}')">Approve</button> <button class="danger mini" onclick="rejectReq('${esc(r.id)}')">Reject</button></td></tr>`).join('')}</table>
+      <p class="mut">Approving creates the team manager's login and emails them a link to set their password.</p>` : '<p class="mut">No new requests.</p>'}
+    <h3>2. Registrations to review ${subm.length ? `<span class="badge admin">${subm.length}</span>` : ''}</h3>
+    ${subm.length ? subm.map(card).join('') : '<p class="mut">Nothing to review.</p>'}
+    <h3>3. All registered team managers</h3>
+    ${rest.length ? `<table><tr><th>Team</th><th>Manager</th><th>Email</th><th>Phone</th><th>Status</th><th></th></tr>${rest.map(r => `<tr>
+        <td>${esc(r.team || '–')}</td><td>${esc(r.name)}</td><td>${esc(r.id)}</td><td>${esc(r.phone || '')}</td><td>${statusBadge(r.status)}</td>
+        <td style="white-space:nowrap">${r.submittedAt ? `<button class="sec mini" onclick="printReg(regById('${esc(r.id)}'))">📄</button> ` : ''}<button class="sec mini" onclick="resendReset('${esc(r.id)}')">Resend password email</button></td></tr>`).join('')}</table>` : '<p class="mut">None yet.</p>'}
+    <h3>4. Match rules</h3>
+    <p class="mut">Shown on the registration page. Team managers must accept them before submitting. If you change the rules, managers who have not been approved yet must accept them again.</p>
+    <textarea id="rulesTxt" class="sqText" rows="8" placeholder="Type or paste the match rules here">${esc(RULES.text || '')}</textarea>
+    <p>Rules PDF (optional, up to 650 KB): <input type="file" id="rulesPdf" accept="application/pdf">
+      ${RULES.pdfName ? `<span class="badge">📄 ${esc(RULES.pdfName)}</span> <button class="sec mini" onclick="removeRulesPdf()">Remove PDF</button>` : ''}</p>
+    <p><button onclick="saveRules()">📢 Publish rules</button></p>`;
+}
+async function approveReq(id){
+  const r = REQS.find(x => x.id === id); if (!r) return;
+  if (!confirm(`Approve ${r.name} (${r.email})?\n\nA login will be created and a password-setup email sent to them.`)) return;
+  try {
+    const sec = firebase.apps.find(a => a.name === 'reg') || firebase.initializeApp(firebaseConfig, 'reg');
+    let existed = false;
+    try { await sec.auth().createUserWithEmailAndPassword(id, crypto.getRandomValues(new Uint32Array(4)).join('-') + 'Aa!'); }
+    catch(e){ if (e.code !== 'auth/email-already-in-use') throw e; existed = true; }
+    await sec.auth().signOut().catch(() => {});
+    const ex = await db.collection('roles').doc(id).get();
+    if (existed && !(ex.exists && ex.data().role === 'manager') &&
+        !confirm(`${id} already has a login that is NOT a team manager (it may be an organizer).\nMaking it a team manager will remove its organizer access. Continue?`)) return;
+    await db.collection('roles').doc(id).set({role: 'manager', team: ex.exists && ex.data().role === 'manager' ? (ex.data().team || null) : null});
+    const rg = await db.collection('registrations').doc(id).get();
+    if (!rg.exists) await db.collection('registrations').doc(id).set({email: id, name: r.name, phone: r.phone, team: r.team || '', players: [], status: 'draft', created: Date.now()});
+    await auth.sendPasswordResetEmail(id);
+    await db.collection('regRequests').doc(id).update({status: 'approved', decided: Date.now()});
+    loadRoles();
+    alert(`Approved. A password-setup email has been sent to ${id}.`);
+  } catch(e){ alert('Approval failed: ' + e.message); }
+}
+async function rejectReq(id){
+  if (!confirm(`Reject and delete the request from ${id}? They will be able to send a new request.`)) return;
+  try { await db.collection('regRequests').doc(id).delete(); } catch(e){ alert(e.message); }
+}
+async function approveReg(id){
+  const r = regById(id); if (!r) return;
+  const clash = REGS.find(x => x.id !== id && x.status === 'approved' && (x.team || '').trim().toLowerCase() === (r.team || '').trim().toLowerCase());
+  if (clash) return alert(`Another approved team is already called "${r.team}". Use "Request changes" to ask for a different name.`);
+  if (!confirm(`Approve team "${r.team}" with ${(r.players || []).length} players?`)) return;
+  try {
+    await db.collection('registrations').doc(id).set({status: 'approved', note: '', approvedAt: Date.now()}, {merge: true});
+    await db.collection('roles').doc(id).set({role: 'manager', team: r.team});
+    await db.collection('squads').doc(sqKey(r.team)).set({team: r.team, players: r.players || [], by: auth.currentUser.email, at: Date.now()});
+    loadRoles();
+    alert(`"${r.team}" is approved and its squad has been saved.\nTo put it in the tournament, use "Add approved teams" in Teams & groups.`);
+  } catch(e){ alert('Approval failed: ' + e.message); }
+}
+async function rejectReg(id){
+  const note = prompt('What should the team manager change? (they will see this note)'); if (note === null) return;
+  try { await db.collection('registrations').doc(id).set({status: 'rejected', note: note.trim(), decided: Date.now()}, {merge: true}); } catch(e){ alert(e.message); }
+}
+async function resendReset(id){
+  try { await auth.sendPasswordResetEmail(id); alert('Password email sent to ' + id + '.'); } catch(e){ alert(e.message); }
+}
+async function saveRules(){
+  const text = $('rulesTxt').value.trim(), f = $('rulesPdf').files[0];
+  const data = {text, updated: Date.now(), pdf: RULES.pdf || null, pdfName: RULES.pdfName || null};
+  if (f){
+    if (f.type !== 'application/pdf') return alert('Please choose a PDF file.');
+    if (f.size > 650 * 1024) return alert('This PDF is too large (max 650 KB). Compress it, or paste the rules as text instead.');
+    data.pdf = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(f); });
+    data.pdfName = f.name;
+  }
+  if (!data.text && !data.pdf) return alert('Add the rules text or a PDF first.');
+  try { document.activeElement && document.activeElement.blur && document.activeElement.blur(); await db.doc('settings/rules').set(data); alert('Match rules published.'); }
+  catch(e){ alert('Publish failed: ' + e.message); }
+}
+async function removeRulesPdf(){
+  if (!confirm('Remove the rules PDF?')) return;
+  try { await db.doc('settings/rules').set({pdf: null, pdfName: null, updated: Date.now()}, {merge: true}); } catch(e){ alert(e.message); }
+}
+function useApprovedTeams(){
+  const names = REGS.filter(r => r.status === 'approved' && r.team).map(r => r.team.trim());
+  if (!names.length) return alert('There are no approved team registrations yet.');
+  const rows = [...document.querySelectorAll('.teamrow')].map(r => ({n: r.querySelector('.tn').value.trim(), g: r.querySelector('.tg').value}));
+  const kept = rows.filter(r => r.n && !/^Team \d+$/.test(r.n));
+  const add = names.filter(n => !kept.some(k => k.n.toLowerCase() === n.toLowerCase()));
+  if (!add.length) return alert('All approved teams are already in the list.');
+  const list = kept.concat(add.map(n => ({n, g: null})));
+  if (+$('nGroups').value > list.length) $('nGroups').value = Math.max(1, Math.min(+$('nGroups').value, list.length));
+  $('nTeams').value = list.length; $('buildRows').onclick();
+  const tn = document.querySelectorAll('.tn'), tg = document.querySelectorAll('.tg');
+  list.forEach((r, i) => { if (tn[i]) tn[i].value = r.n; if (r.g && tg[i]) tg[i].value = r.g; });
+  alert(`${add.length} approved team(s) added. Check the groups, then click Preview fixtures.`);
 }
 
 /* ---------- penalty shoot-out (knockout matches) ---------- */
@@ -1860,7 +2227,8 @@ async function sharePoster(){
 }
 
 /* ---------- tabs & data ---------- */
-function showTab(t){ ['home','login','fixtures','setup','groups','knockout','match','squads','team','history','poster','evlist','shoot'].forEach(x => $('tab-' + x).classList.toggle('hidden', x !== t));
+function showTab(t){ if (t === 'setup' && !isAdmin) t = 'home';
+  ['home','login','fixtures','setup','groups','knockout','match','squads','team','history','poster','evlist','shoot','register'].forEach(x => $('tab-' + x).classList.toggle('hidden', x !== t));
   document.querySelectorAll('#sideNav [data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === t)); window.scrollTo(0, 0); if (t === 'poster') setTimeout(renderPoster, 0); }
 document.querySelectorAll('#sideNav [data-tab]').forEach(b => b.onclick = () => { showTab(b.dataset.tab); toggleMenu(false); });
 $('exportBtn').onclick = () => { const a = document.createElement('a');
