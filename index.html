@@ -200,6 +200,28 @@ button[disabled]{opacity:.35;cursor:default}
 .sortit.dragging{background:#e8e5fb;box-shadow:0 6px 18px rgba(19,35,91,.18);cursor:grabbing;position:relative;z-index:5}
 .dgrip{color:#9aa3c7;font-size:1.1rem;padding:0 6px;cursor:grab}
 body.nosel,body.nosel *{user-select:none!important;-webkit-user-select:none!important;cursor:grabbing!important}
+
+.sortit{cursor:default!important;touch-action:auto!important;user-select:auto!important;-webkit-user-select:auto!important}
+.dgrip{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:9px;background:#e8ebf5;color:#5b4bb7;font-size:1.25rem;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;flex:0 0 auto}
+.dgrip:active{background:#d9d4fb;cursor:grabbing}
+#modal{position:fixed;inset:0;background:rgba(10,15,40,.55);z-index:100;display:flex;align-items:center;justify-content:center;padding:16px}
+#modal.hidden{display:none}
+.mbox{background:#fff;border-radius:16px;padding:24px;max-width:420px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.stable td{vertical-align:middle}
+.stable tr.sd td{background:#fff8e6}
+.kick{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;padding:6px;border-radius:10px}
+.kick input{width:140px}
+.kick.ok{background:#e3f6ea}.kick.no{background:#fdecec}
+.kick.next{outline:2px solid var(--acc)}
+.kick.locked{opacity:.4}
+.sres{text-align:center;font-size:1.15rem;color:#1f7a45;background:#e3f6ea;border-radius:10px;padding:10px;margin:8px 0}
+@media (max-width:700px){ .kick input{width:100%} .stable th:first-child,.stable td:first-child{width:64px;font-size:.75rem} }
+.y2{position:relative;display:inline-block;width:14px;height:18px;background:#e5484d;border-radius:2px;vertical-align:-3px;margin-right:2px;box-shadow:0 0 0 1px #b4232a inset}
+.y2 i{position:absolute;width:6px;height:9px;background:#facc15;border-radius:1px;box-shadow:0 0 0 1px #b38a00 inset}
+.y2 i:first-child{left:1px;top:2px;transform:rotate(-8deg)}
+.y2 i:last-child{right:1px;top:7px;transform:rotate(8deg)}
+#posterImg{width:100%;display:block;border-radius:14px;box-shadow:0 4px 20px rgba(19,35,91,.12);background:#fff}
+@media print{ #posterImg{box-shadow:none;border-radius:0} }
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -294,6 +316,9 @@ body.nosel,body.nosel *{user-select:none!important;-webkit-user-select:none!impo
     </div>
   </section>
 
+  <!-- PENALTY SHOOT-OUT -->
+  <section id="tab-shoot" class="hidden"><div id="shootView"></div></section>
+
   <!-- EVENT FILTER -->
   <section id="tab-evlist" class="hidden"><div id="evView"></div></section>
 
@@ -306,7 +331,7 @@ body.nosel,body.nosel *{user-select:none!important;-webkit-user-select:none!impo
   <!-- FULL FIXTURE (World Cup style) -->
   <section id="tab-poster" class="hidden">
     <div class="card" id="posterActions">
-      <b>🌍 Full fixture</b> <span class="mut">World Cup–style fixture of the whole tournament.</span>
+      <b>🌍 Full fixture</b> <span class="mut">World Cup–style fixture graphic: group matches in tables, knockout as a flow chart.</span>
       <p style="margin-bottom:0"><button onclick="downloadPoster()">⬇️ Download image</button>
         <button class="sec" onclick="printPoster()">🖨️ Download PDF / Print</button>
         <button class="sec" onclick="sharePoster()">🔗 Share</button></p>
@@ -348,6 +373,7 @@ body.nosel,body.nosel *{user-select:none!important;-webkit-user-select:none!impo
     <p class="mut">If a knockout match is level, the admin enters penalty scores (small boxes) to decide the winner.</p></div>
   </section>
 </main>
+<div id="modal" class="hidden" onclick="if(event.target===this) closeModal()"><div class="mbox" id="modalBox"></div></div>
 
 <script>
 /* =====================================================================
@@ -609,12 +635,12 @@ function renderPreview(){
   const nm = id => esc(PV.teams.find(t => t.id === id)?.name || '?'), times = pvTimes(PV.order.length, PV.sched);
   $('fxPreview').innerHTML = `<div class="card" style="margin-top:12px;border:2px solid var(--acc)">
     <h3 style="margin-top:0">👁️ Fixture preview <span class="badge">${PV.order.length} group matches</span></h3>
-    <p class="mut">Nothing is saved yet. Check the order below, then confirm.${PV.ovr ? ' Press and drag a row (⠿), or type a new number in <b>Move to</b>. Kick-off times follow the new order.' : ''} Knockout matches are added after the group stage.</p>
+    <p class="mut">Nothing is saved yet. Check the order below, then confirm.${PV.ovr ? ' Press and hold the ⠿ handle on the left and drag, or type a new number in <b>Move to</b>. Kick-off times follow the new order.' : ''} Knockout matches are added after the group stage.</p>
     <p><button class="${PV.ovr ? '' : 'sec'}" onclick="PV.ovr=!PV.ovr; renderPreview()">${PV.ovr ? '✅ Done reordering' : '🔀 Override match order'}</button>
       ${PV.ovr ? '<button class="sec mini" onclick="pvReset()">↺ Reset to automatic order</button>' : ''}</p>
     <table><tr>${PV.ovr ? '<th></th>' : ''}<th>#</th><th>Kick-off</th><th>Group</th><th style="text-align:right">Home</th><th></th><th style="text-align:left">Away</th>${PV.ovr ? '<th>Move to</th>' : ''}</tr>
     ${PV.order.map((k, i) => { const m = PV.matches.find(x => 'g' + x.id === k), t = times[i];
-      return `<tr class="${PV.ovr ? 'sortit' : ''}" data-key="${k}">${PV.ovr ? '<td class="dgrip">⠿</td>' : ''}<td><span class="badge mno">${i + 1}</span></td><td>${PV.sched.days > 1 ? 'Day ' + t.day + ' · ' : ''}${t.d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}</td>
+      return `<tr class="${PV.ovr ? 'sortit' : ''}" data-key="${k}">${PV.ovr ? '<td><span class="dgrip" title="Press and hold to drag">⠿</span></td>' : ''}<td><span class="badge mno">${i + 1}</span></td><td>${PV.sched.days > 1 ? 'Day ' + t.day + ' · ' : ''}${t.d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}</td>
         <td>${m.group}</td><td style="text-align:right"><b>${nm(m.home)}</b></td><td>vs</td><td style="text-align:left"><b>${nm(m.away)}</b></td>
         ${PV.ovr ? `<td><input type="number" min="1" max="${PV.order.length}" value="${i + 1}" style="width:58px" onchange="pvTo(${i}, this.value)"></td>` : ''}</tr>`; }).join('')}</table>
     <p id="pvEnd"><button onclick="confirmFixtures()">✅ Confirm & generate fixtures</button> <button class="sec" onclick="PV=null; renderPreview()">Cancel</button></p></div>`;
@@ -727,9 +753,10 @@ function stillValid(){ return true; } // keep later scores; team names update au
 
 /* ---------- render ---------- */
 function render(){
+  try { let ch = false; Object.keys(S.cards || {}).forEach(k => { if (mergeYellows(k)) ch = true; }); if (ch && isAdmin) save(); } catch(e){}
   try { autoKO(); } catch(e){ console.warn(e); }
   S.goals = S.goals || {}; S.cards = S.cards || {}; S.squads = S.squads || {}; S.fouls = S.fouls || {}; S.clocks = S.clocks || {};
-  try { renderConceded(); renderScorers(); renderCards(); renderSuspensions(); renderSquads(); renderHome(); renderFixtures(); renderHistory(); renderTournAdmin(); renderArch(); renderPoster(); if (!$('tab-team').classList.contains('hidden')) renderTeam(); if (!$('tab-evlist').classList.contains('hidden')) renderEvList(); try { renderOverride(); } catch(e){} if (isAdmin) renderRoles();
+  try { renderConceded(); renderScorers(); renderCards(); renderSuspensions(); renderSquads(); renderHome(); renderFixtures(); renderHistory(); renderTournAdmin(); renderArch(); renderPoster(); if (!$('tab-team').classList.contains('hidden')) renderTeam(); if (!$('tab-evlist').classList.contains('hidden')) renderEvList(); if (!$('tab-shoot').classList.contains('hidden')) renderShoot(); try { renderOverride(); } catch(e){} if (isAdmin) renderRoles();
   $('brandName').textContent = S.name || 'Tournament'; if (currentMatch && !$('tab-match').classList.contains('hidden')) renderMatch(); } catch(e){ console.warn(e); }
   $('title').textContent = '⚽ ' + (S.name || 'Football Tournament');
   $('modeBadge').textContent = isAdmin ? 'Admin' : role === 'manager' ? 'Manager · ' + (myTeam || '?') : 'Viewer';
@@ -761,9 +788,9 @@ function render(){
     const ready = m.home !== undefined && m.away !== undefined && m.home !== null && m.away !== null;
     const tied = ready && m.hs != null && m.hs === m.as;
     const line = (id, sf, pf) => `<div class="row"><span class="${m.winner === id && id != null ? 'w' : ''}">${esc(id === undefined ? 'TBD' : tname(id))}</span>
-      <span>${ready ? scoreCell(`setKO(${m.r},${m.i},'${sf}',this.value)`, m[sf]) : ''}${tied ? ' ' + scoreCell(`setKO(${m.r},${m.i},'${pf}',this.value)`, m[pf], 'pen') : ''}</span></div>`;
+      <span>${ready ? scoreCell(`setKO(${m.r},${m.i},'${sf}',this.value)`, m[sf]) : ''}${tied && m[pf] != null ? ' <span class="mut">(' + m[pf] + ')</span>' : ''}</span></div>`;
     const lbl = rnd.length > 1 ? `<div class="mut">${shortRound(rnd.length * 2)} ${m.r === 0 && S.ko.labels ? S.ko.labels[m.i] : m.i + 1}</div>` : '';
-    return `<div class="ko">${lbl}${line(m.home, 'hs', 'ph')}${line(m.away, 'as', 'pa')}${tied ? '<div class="mut">Penalties</div>' : ''}${ready ? `<button class="sec mini" onclick="openMatch('k${m.r}-${m.i}')">Details</button>${goalLine(`k${m.r}-${m.i}`)}` : ''}</div>`;
+    return `<div class="ko">${lbl}${line(m.home, 'hs', 'ph')}${line(m.away, 'as', 'pa')}${tied ? `<button class="sec mini" onclick="openShoot('k${m.r}-${m.i}')">🥅 Shoot-out${m.ph != null && m.pa != null ? ' ' + m.ph + '–' + m.pa : ''}</button>` : ''}${ready ? `<button class="sec mini" onclick="openMatch('k${m.r}-${m.i}')">Details</button>${goalLine(`k${m.r}-${m.i}`)}` : ''}</div>`;
   }).join('')}</div>`).join('');
   const champ = rounds.at(-1)[0].winner;
   $('champ').innerHTML = champ != null ? `<div class="champ">🏆 Champion: <b>${esc(tname(champ))}</b></div>` : '';
@@ -789,7 +816,28 @@ function getMatch(key){
 }
 const goalsOf = key => (S.goals[key] || []).slice().sort((a, b) => (a.min ?? 999) - (b.min ?? 999) || (a.plus||0) - (b.plus||0));
 const cardsOf = key => (S.cards[key] || []).slice().sort((a, b) => (a.min ?? 999) - (b.min ?? 999) || (a.plus||0) - (b.plus||0));
-const cardIcon = c => c.color === 'Red' ? '🟥' : '🟨';
+const cardIcon = c => c.y2 ? '<span class="y2" title="Second yellow = red card"><i></i><i></i></span>' : c.color === 'Red' ? '🟥' : '🟨';
+const cardName = c => c.y2 ? 'Second yellow (red)' : c.color + ' card';
+// two yellows for the same player in one match become ONE red card (2nd yellow)
+function mergeYellows(key){
+  const list = (S.cards || {})[key]; if (!list) return false;
+  let changed = false; const seen = {};
+  list.slice().sort((a, b) => (a.min ?? 999) - (b.min ?? 999) || (a.plus || 0) - (b.plus || 0)).forEach(c => {
+    if (!c.player) return;
+    const pk = c.player.toLowerCase() + '|' + c.team; seen[pk] = seen[pk] || [];
+    seen[pk].push(c);
+  });
+  Object.values(seen).forEach(cs => {
+    const ys = cs.filter(c => c.color === 'Yellow' && !c.y2);
+    if (ys.length < 2) return;
+    const [y1, y2c] = ys;
+    const plainRed = cs.find(c => c.color === 'Red' && !c.y2 && c !== y2c);
+    y2c.color = 'Red'; y2c.y2 = true; y2c.firstMin = y1.min; y2c.firstPlus = y1.plus || 0;
+    S.cards[key] = S.cards[key].filter(c => c !== y1 && c !== plainRed);   // drop the 1st yellow and any extra red added earlier
+    changed = true;
+  });
+  return changed;
+}
 function tossOf(key){
   if (key[0] === 'g'){ const m = S.matches.find(x => 'g' + x.id === key); return m ? m.toss ?? null : null; }
   return S.ko && S.ko.results[key.slice(1)] ? S.ko.results[key.slice(1)].toss ?? null : null;
@@ -818,7 +866,7 @@ function goalLine(key){
     (tw != null ? `<div class="gl" style="text-align:center">🪙 <b>${esc(tname(tw))}</b> won by toss</div>` : '');
 }
 function openMatch(key){
-  const t = ['home','fixtures','groups','knockout','team','poster','evlist'].find(x => !$('tab-' + x).classList.contains('hidden'));
+  const t = ['home','fixtures','groups','knockout','team','poster','evlist','shoot'].find(x => !$('tab-' + x).classList.contains('hidden'));
   if (t) prevTab = t;
   currentMatch = key; renderMatch(); showTab('match');
 }
@@ -869,6 +917,7 @@ function setClock(action){
     if (mm){ if (mm.hs == null) mm.set('hs', 0); if (mm.as == null) mm.set('as', 0); }
   } else if (action === 'reset'){ if (!confirm('Reset the match clock to 0?')) return; delete S.clocks[currentMatch]; save(); return renderMatch(); }
   S.clocks[currentMatch] = c; save(); render(); renderMatch();
+  if (action === 'stop') afterFullTime();
 }
 // live clocks everywhere (match page, home, team pages)
 setInterval(() => { document.querySelectorAll('[data-clock]').forEach(el => {
@@ -879,7 +928,7 @@ const storeOf = kind => kind === 'fouls' ? (S.fouls = S.fouls || {}) : S[kind];
 function events(){
   const k = currentMatch, out = [];
   (S.goals[k] || []).forEach(e => out.push({...e, kind: 'goals', id: e.gid, label: e.type === 'Own goal' ? '⚽ Own goal' : e.type === 'Penalty' ? '⚽ Penalty goal' : '⚽ Goal'}));
-  (S.cards[k] || []).forEach(e => out.push({...e, kind: 'cards', id: e.cid, label: cardIcon(e) + ' ' + e.color + ' card'}));
+  (S.cards[k] || []).forEach(e => out.push({...e, kind: 'cards', id: e.cid, label: cardIcon(e) + ' ' + cardName(e)}));
   ((S.fouls || {})[k] || []).forEach(e => out.push({...e, kind: 'fouls', id: e.fid, label: '⚠️ Foul'}));
   return out.sort((a, b) => (a.min ?? 999) - (b.min ?? 999) || (a.plus || 0) - (b.plus || 0) || String(a.id).localeCompare(String(b.id)));
 }
@@ -890,6 +939,7 @@ function logEvent(kind, team, extra){
   const ev = {[KINDS[kind]]: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), team, player: '', min: now ? now.min : null, plus: now ? now.plus : 0, ...extra};
   (store[currentMatch] = store[currentMatch] || []).push(ev);
   if (kind === 'goals') syncScore();
+  if (kind === 'cards') mergeYellows(currentMatch);
   save(); render(); renderMatch();
 }
 function editEvent(kind, id, field, val){
@@ -897,12 +947,7 @@ function editEvent(kind, id, field, val){
   if (field === 'min'){ const m = String(val).match(/^\s*(\d+)\s*(?:\+\s*(\d+))?/); ev.min = m ? +m[1] : null; ev.plus = m && m[2] ? +m[2] : 0; }
   else if (field === 'player' && val === '__other'){ const n = prompt('Player name:'); if (!n) return renderMatch(); ev.player = n.trim(); }
   else ev[field] = val;
-  if (kind === 'cards' && field === 'player' && ev.color === 'Yellow' && ev.player){
-    const list = S.cards[currentMatch], same = c => c.team === ev.team && c.player && c.player.toLowerCase() === ev.player.toLowerCase();
-    if (list.filter(c => same(c) && c.color === 'Yellow').length === 2 && !list.some(c => same(c) && c.color === 'Red')
-        && confirm(ev.player + ' now has 2 yellow cards. Add a red card (sent off) too?'))
-      list.push({cid: Date.now().toString(36) + 'r', team: ev.team, player: ev.player, min: ev.min, plus: ev.plus, color: 'Red'});
-  }
+  if (kind === 'cards' && (field === 'player' || field === 'min')) mergeYellows(currentMatch);
   document.activeElement && document.activeElement.blur && document.activeElement.blur();
   save(); render(); renderMatch();
 }
@@ -939,6 +984,9 @@ function renderMatch(){
   const susp = banned.length ? `<div class="card" style="border-color:var(--err)"><b>🚫 Suspended for this match:</b> ${banned.map(b => `${esc(b.player)} (${esc(tname(b.team))}, ${esc(b.reason)})`).join(', ')}</div>` : '';
   const pens = (m.ph != null && m.pa != null) ? `<p class="mut" style="text-align:center">Penalties: ${m.ph} – ${m.pa}</p>` : '';
   const level = (m.hs ?? 0) === (m.as ?? 0);
+  const hasShoot = currentMatch[0] === 'k' && (shootOf(currentMatch).home.length || shootOf(currentMatch).away.length);
+  const shootBtn = currentMatch[0] === 'k' && (hasShoot || (isAdmin && m.hs != null && level))
+    ? `<p style="text-align:center"><button onclick="openShoot(currentMatch)">🥅 Penalty shoot-out${m.ph != null && m.pa != null ? ' (' + m.ph + ' – ' + m.pa + ')' : ''}</button></p>` : '';
   const tossHtml = isAdmin
     ? (level ? `<p style="text-align:center">🪙 Win by toss <select onchange="setToss(this.value)"><option value="">— no toss —</option>
         <option value="${m.home}" ${m.toss === m.home ? 'selected' : ''}>${esc(tname(m.home))}</option>
@@ -971,7 +1019,7 @@ function renderMatch(){
     : '<p class="mut">No events yet.</p>';
   $('matchView').innerHTML = `<button class="sec" onclick="showTab(prevTab)">← Back</button>
     <h2 style="text-align:center">${esc(m.title)}</h2>
-    <div class="mhead"><b>${esc(tname(m.home))}</b><span>${m.hs ?? '–'} : ${m.as ?? '–'}</span><b>${esc(tname(m.away))}</b></div>${goalLine(currentMatch)}${pens}${tossHtml}
+    <div class="mhead"><b>${esc(tname(m.home))}</b><span>${m.hs ?? '–'} : ${m.as ?? '–'}</span><b>${esc(tname(m.away))}</b></div>${goalLine(currentMatch)}${pens}${shootBtn}${tossHtml}
     <p style="text-align:center;font-size:1.1rem">⏱ <span id="clock" data-clock="${currentMatch}">${clockLabel(c)}</span></p>
     ${clockBtns}${susp}${pads}<h3>Match events</h3>${list}${squadLists(m.home, m.away)}`;
 }
@@ -1003,7 +1051,7 @@ function suspensions(){
         pending--; continue;
       }
       const mine = (S.cards[m.key] || []).filter(c => c.player && c.player.toLowerCase() + '|' + c.team === pk);
-      if (mine.some(c => c.color === 'Red')){ pending += RED_BAN; reason = 'Red card'; cause = m.key; }
+      if (mine.some(c => c.color === 'Red')){ pending += RED_BAN; reason = mine.some(c => c.y2) ? 'Second yellow (red)' : 'Red card'; cause = m.key; }
       else {
         yellows += mine.filter(c => c.color === 'Yellow').length;
         while (yellows >= YELLOWS_FOR_BAN){ pending++; yellows -= YELLOWS_FOR_BAN; reason = YELLOWS_FOR_BAN + ' yellow cards'; cause = m.key; }
@@ -1106,12 +1154,12 @@ function renderCards(){
   Object.values(S.cards || {}).flat().filter(c => c.player).forEach(c => {
     const k = c.player.toLowerCase() + '|' + c.team;
     t[k] = t[k] || {player: c.player, team: c.team, y: 0, r: 0};
-    c.color === 'Red' ? t[k].r++ : t[k].y++;
+    c.color === 'Red' ? t[k].r++ : t[k].y++; if (c.y2) t[k].y2 = (t[k].y2 || 0) + 1;
   });
   const rows = Object.values(t).sort((a, b) => b.r - a.r || b.y - a.y || a.player.localeCompare(b.player));
   EVR.card = rows;
   $('cardsView').innerHTML = '<h2>Disciplinary (cards)</h2>' + (rows.length
-    ? `<table><tr><th>#</th><th>Player</th><th>Team</th><th>🟨</th><th>🟥</th></tr>${rows.map((r, i) => `<tr class="clk" onclick="openEvList('card',${i})"><td>${i+1}</td><td>${esc(r.player)}</td><td>${esc(tname(r.team))}</td><td>${r.y}</td><td>${r.r}</td></tr>`).join('')}</table>`
+    ? `<table><tr><th>#</th><th>Player</th><th>Team</th><th>🟨</th><th>🟥</th></tr>${rows.map((r, i) => `<tr class="clk" onclick="openEvList('card',${i})"><td>${i+1}</td><td>${esc(r.player)}</td><td>${esc(tname(r.team))}</td><td>${r.y}</td><td>${r.r}${r.y2 ? ' <span class="mut">(' + r.y2 + '× 2nd yellow)</span>' : ''}</td></tr>`).join('')}</table>`
     : '<p class="mut">No cards recorded yet.</p>');
 }
 function renderConceded(){
@@ -1235,9 +1283,9 @@ let orderMode = false;
 window.__drag = false;
 // press-and-drag reordering (mouse + touch)
 function makeSortable(box, sel, done){
-  box.querySelectorAll(sel).forEach(it => it.addEventListener('pointerdown', e => {
-    if (e.button > 0 || e.target.closest('button,input,select,a')) return;
-    e.preventDefault();
+  box.querySelectorAll(sel).forEach(it => { const grip = it.querySelector('.dgrip'); if (!grip) return; grip.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
+    e.preventDefault(); e.stopPropagation();
     const drag = it, start = [...box.querySelectorAll(sel)].map(x => x.dataset.key);
     window.__drag = true; drag.classList.add('dragging'); document.body.classList.add('nosel');
     const move = ev => {
@@ -1259,7 +1307,7 @@ function makeSortable(box, sel, done){
     document.addEventListener('pointermove', move, {passive: false});
     document.addEventListener('pointerup', up);
     document.addEventListener('pointercancel', up);
-  }));
+  }); });
 }
 function applyOrder(keys, ko){
   const list = allMatches(), prev = list.filter(x => !!x.ko === ko).map(x => x.key), other = list.filter(x => !!x.ko !== ko).map(x => x.key);
@@ -1286,13 +1334,13 @@ function renderFixtures(){
   $('fxNote').innerHTML = isAdmin ? `Full match schedule in order of play. As organizer you can change kick-off date/time and venue.
      <p style="margin:8px 0 0"><button class="${orderMode ? '' : 'sec'}" onclick="orderMode=!orderMode; renderFixtures()">${orderMode ? '✅ Done reordering' : '🔀 Override match order'}</button>
      ${(S.order || []).length ? '<button class="sec mini" onclick="resetOrder()">Reset order</button>' : ''} <button class="sec mini" onclick="resetSched()">Reset times & venues</button></p>
-     ${orderMode ? '<p class="mut">Press and drag a match to its new place. Group and knockout matches are reordered separately; knockout always follows the group stage.</p>' : ''}` : 'Full match schedule in order of play. Tap a match for details.';
+     ${orderMode ? '<p class="mut">Press and hold the ⠿ handle on the left of a match and drag it to its new place. Group and knockout matches are reordered separately; knockout always follows the group stage.</p>' : ''}` : 'Full match schedule in order of play. Tap a match for details.';
   if (!S.groups.length){ el.innerHTML = '<div class="card mut">No fixtures yet.</div>'; return; }
   if (window.__drag) return;
   if (isAdmin && orderMode){
     const all = allMatches();
     const sec = (arr, title, id) => !arr.length ? '' : `<div class="card"><h3 style="margin-top:0">${title}</h3><div id="${id}">${arr.map(m => `<div class="fx sortit" data-key="${m.key}">
-        <div class="fxmeta"><span class="dgrip">⠿</span><span class="badge mno">#${m.no}</span> <span class="badge">${esc(m.stage)}</span> ${fmtWhen(m.when)}</div>
+        <div class="fxmeta"><span class="dgrip" title="Press and hold to drag">⠿</span><span class="badge mno">#${m.no}</span> <span class="badge">${esc(m.stage)}</span> ${fmtWhen(m.when)}</div>
         <div class="match"><span class="t r">${esc(m.ready ? tname(m.home) : 'TBD')}</span><b class="fxscore">${m.hs ?? '–'} : ${m.as ?? '–'}</b><span class="t">${esc(m.ready ? tname(m.away) : 'TBD')}</span></div></div>`).join('')}</div></div>`;
     el.innerHTML = sec(all.filter(m => !m.ko), 'Group stage', 'sbG') + sec(all.filter(m => m.ko), 'Knockout stage', 'sbK');
     [['sbG', false], ['sbK', true]].forEach(([id, ko]) => { const b = $(id); if (b) makeSortable(b, '.sortit', keys => applyOrder(keys, ko)); });
@@ -1412,6 +1460,119 @@ function koSkeleton(){
   return `<div style="width:100%"><p class="mut">📋 Knockout path. Teams fill in automatically as soon as all group matches are finished.</p><div class="bracket">${html}</div></div>`;
 }
 
+/* ---------- penalty shoot-out (knockout matches) ---------- */
+const KICKS = 4;
+let shootKey = null;
+function showModal(html){ $('modalBox').innerHTML = html; $('modal').classList.remove('hidden'); }
+function closeModal(){ $('modal').classList.add('hidden'); }
+function afterFullTime(){
+  const k = currentMatch, m = getMatch(k);
+  if (!m || k[0] !== 'k' || m.hs == null || m.hs !== m.as) return;
+  if (m.ph != null && m.pa != null && m.ph !== m.pa) return;
+  showModal(`<div class="lgIcon">🥅</div><h2 style="text-align:center">It's a draw!</h2>
+    <p style="text-align:center;font-size:1.1rem"><b>${esc(tname(m.home))}</b> ${m.hs} – ${m.as} <b>${esc(tname(m.away))}</b></p>
+    <p class="mut" style="text-align:center">The winner is decided by a penalty shoot-out: ${KICKS} kicks each, then sudden death.</p>
+    <p style="text-align:center"><button onclick="closeModal(); openShoot('${k}')">Start penalty shoot-out</button> <button class="sec" onclick="closeModal()">Later</button></p>`);
+}
+function openShoot(k){ shootKey = k; renderShoot(); showTab('shoot'); }
+const shootOf = k => ((S.ko && S.ko.results[k.slice(1)]) || {}).shoot || {home: [], away: []};
+function shootState(sh){
+  const sc = a => a.filter(x => x && x.scored === true).length, dn = a => a.filter(x => x && x.scored != null).length;
+  const hg = sc(sh.home), ag = sc(sh.away), hd = dn(sh.home), ad = dn(sh.away);
+  let decided = null;
+  if (sh.ended) return {hg, ag, hd, ad, decided: sh.win || (hg > ag ? 'home' : 'away'), rounds: Math.max(KICKS, hd, ad), ended: true};
+  if (hd <= KICKS && ad <= KICKS){                         // first 4 kicks: stop when one side can't catch up
+    if (hg > ag + (KICKS - ad)) decided = 'home'; else if (ag > hg + (KICKS - hd)) decided = 'away';
+  }
+  if (!decided && hd === ad && hd >= KICKS && hg !== ag) decided = hg > ag ? 'home' : 'away';   // sudden death
+  const rounds = decided ? Math.max(KICKS, hd, ad) : Math.max(KICKS, (hd === ad && hd >= KICKS) ? hd + 1 : Math.max(hd, ad));
+  return {hg, ag, hd, ad, decided, rounds};
+}
+function setKick(side, i, f, v){
+  const k = shootKey.slice(1), r = S.ko.results[k] = S.ko.results[k] || {};
+  r.shoot = r.shoot || {home: [], away: []};
+  const a = r.shoot[side]; while (a.length <= i) a.push({player: '', scored: null});
+  a[i] = a[i] || {player: '', scored: null}; a[i][f] = v;
+  const st = shootState(r.shoot);
+  if (st.decided){ r.ph = st.hg; r.pa = st.ag; } else { r.ph = null; r.pa = null; }
+  document.activeElement && document.activeElement.blur && document.activeElement.blur();
+  save(); render(); renderShoot();
+  if (st.decided && f === 'scored'){
+    const m = getMatch(shootKey), w = st.decided === 'home' ? m.home : m.away;
+    showModal(`<div class="lgIcon">🏆</div><h2 style="text-align:center">${esc(tname(w))} win the shoot-out</h2>
+      <p style="text-align:center;font-size:1.2rem"><b>${st.hg} – ${st.ag}</b></p>
+      <p class="mut" style="text-align:center">${esc(tname(w))} go through to the next round.</p>
+      <p style="text-align:center"><button onclick="closeModal()">OK</button></p>`);
+  }
+}
+function endShoot(){
+  const k = shootKey.slice(1), r = S.ko.results[k] = S.ko.results[k] || {};
+  r.shoot = r.shoot || {home: [], away: []};
+  const st = shootState(r.shoot), m = getMatch(shootKey);
+  if (st.hg !== st.ag){
+    if (!confirm(`End the shoot-out now? ${tname(st.hg > st.ag ? m.home : m.away)} win ${st.hg} – ${st.ag}.`)) return;
+    finishShoot(st.hg > st.ag ? 'home' : 'away');
+  } else {
+    showModal(`<div class="lgIcon">⏹</div><h2 style="text-align:center">End shoot-out at ${st.hg} – ${st.ag}</h2>
+      <p class="mut" style="text-align:center">The shoot-out is level. Who goes through (e.g. decided by toss or referee)?</p>
+      <p style="text-align:center"><button onclick="finishShoot('home')">${esc(tname(m.home))}</button> <button onclick="finishShoot('away')">${esc(tname(m.away))}</button></p>
+      <p style="text-align:center"><button class="sec" onclick="closeModal()">Cancel</button></p>`);
+  }
+}
+function finishShoot(side){
+  closeModal();
+  const k = shootKey.slice(1), r = S.ko.results[k], m = getMatch(shootKey), st = shootState(r.shoot);
+  r.shoot.ended = true; r.shoot.win = side;
+  r.ph = st.hg; r.pa = st.ag;
+  r.toss = st.hg === st.ag ? (side === 'home' ? m.home : m.away) : null;   // level shoot-out: decided by organizer
+  save(); render(); renderShoot();
+}
+function resumeShoot(){
+  if (!confirm('Re-open the shoot-out to add more kicks?')) return;
+  const r = S.ko.results[shootKey.slice(1)]; delete r.shoot.ended; delete r.shoot.win; r.toss = null;
+  const st = shootState(r.shoot); if (st.decided){ r.ph = st.hg; r.pa = st.ag; } else { r.ph = null; r.pa = null; }
+  save(); render(); renderShoot();
+}
+function resetShoot(){
+  if (!confirm('Clear the whole shoot-out?')) return;
+  const r = S.ko.results[shootKey.slice(1)]; if (r){ delete r.shoot; r.ph = null; r.pa = null; r.toss = null; }
+  save(); render(); renderShoot();
+}
+function renderShoot(){
+  const el = $('shootView'), m = shootKey && getMatch(shootKey);
+  if (!m){ el.innerHTML = '<div class="card mut">Match not found.</div>'; return; }
+  const ae = document.activeElement; if (ae && el.contains(ae) && ae.tagName === 'INPUT') return;
+  const sh = shootOf(shootKey), st = shootState(sh), order = [];
+  for (let i = 0; i < st.rounds; i++) order.push(['home', i], ['away', i]);
+  const nextIdx = st.decided ? -1 : order.findIndex(([s, i]) => !sh[s][i] || sh[s][i].scored == null);
+  const cell = (side, i) => {
+    const kk = sh[side][i] || {}, team = side === 'home' ? m.home : m.away;
+    const idx = order.findIndex(o => o[0] === side && o[1] === i);
+    const cls = kk.scored === true ? 'ok' : kk.scored === false ? 'no' : '';
+    const icon = kk.scored === true ? '✅' : kk.scored === false ? '❌' : '⬜';
+    if (!isAdmin) return `<div class="kick ${cls}">${icon} ${esc(kk.player || (kk.scored != null ? 'TBC' : ''))}</div>`;
+    const locked = kk.scored == null && (st.decided || idx > nextIdx);
+    const dis = locked ? 'disabled' : '';
+    return `<div class="kick ${cls} ${idx === nextIdx ? 'next' : ''} ${locked ? 'locked' : ''}">
+      <input list="dl_${team}" placeholder="No. or player" value="${esc(kk.player || '')}" ${dis} onchange="setKick('${side}',${i},'player',resolvePlayer(${team},this.value))">
+      <span class="kbtns"><button class="mini ${kk.scored === true ? '' : 'sec'}" ${dis} onclick="setKick('${side}',${i},'scored',${kk.scored === true ? 'null' : 'true'})">⚽ Goal</button>
+      <button class="mini ${kk.scored === false ? 'danger' : 'sec'}" ${dis} onclick="setKick('${side}',${i},'scored',${kk.scored === false ? 'null' : 'false'})">✕ Miss</button></span></div>`;
+  };
+  const nx = nextIdx >= 0 ? order[nextIdx] : null;
+  const status = st.decided ? `<div class="sres">🏆 <b>${esc(tname(st.decided === 'home' ? m.home : m.away))}</b> win the shoot-out ${st.hg} – ${st.ag}${st.ended ? ' <span class="mut">(ended by organizer' + (st.hg === st.ag ? ', level shoot-out' : '') + ')</span>' : ''}</div>`
+    : nx ? `<p class="mut" style="text-align:center">${nx[1] >= KICKS ? '⚡ Sudden death · ' : ''}Next kick: <b>${esc(tname(nx[0] === 'home' ? m.home : m.away))}</b> (kick ${nx[1] + 1})</p>` : '';
+  el.innerHTML = `<p><button class="sec" onclick="openMatch('${shootKey}')">← Back to match</button></p>
+    <div class="card"><h2 style="text-align:center;margin-bottom:2px">🥅 Penalty shoot-out</h2>
+      <p class="mut" style="text-align:center;margin-top:0">${esc(m.title)} · Full time ${m.hs ?? 0} – ${m.as ?? 0}</p>
+      <div class="mhead"><b>${esc(tname(m.home))}</b><span>${st.hg} : ${st.ag}</span><b>${esc(tname(m.away))}</b></div>${status}
+      <table class="stable"><tr><th style="width:110px">Kick</th><th>${esc(tname(m.home))}</th><th>${esc(tname(m.away))}</th></tr>
+      ${Array.from({length: st.rounds}, (_, i) => `<tr class="${i >= KICKS ? 'sd' : ''}"><td>${i < KICKS ? 'Kick ' + (i + 1) : '⚡ Sudden death ' + (i - KICKS + 1)}</td>
+        <td>${cell('home', i)}</td><td>${cell('away', i)}</td></tr>`).join('')}</table>
+      <p class="mut">${KICKS} kicks each, taken in turns. If still level after ${KICKS}, extra rounds are added one at a time until one team scores and the other misses.${isAdmin ? ' Type the jersey number or name of each kicker; you can add names later.' : ''}</p>
+      ${isAdmin ? `<p>${st.ended ? '<button class="sec" onclick="resumeShoot()">↺ Re-open shoot-out</button>' : !st.decided ? '<button class="danger" onclick="endShoot()">⏹ End shoot-out now</button>' : ''}
+        <button class="sec mini" onclick="resetShoot()">Clear shoot-out</button></p>` : ''}</div>${squadLists(m.home, m.away)}`;
+}
+
 /* ---------- filtered match list (from scorers / cards / suspensions) ---------- */
 const EVR = {goal: [], card: [], susp: []};
 let EVSEL = null;
@@ -1430,7 +1591,7 @@ function renderEvList(){
     const g = (S.goals[m.key] || []).filter(x => same(x) && x.type !== 'Own goal').length;
     const cs = (S.cards[m.key] || []).filter(same);
     if (kind === 'goal' && g) out.push(`⚽ ${g} goal${g > 1 ? 's' : ''}`);
-    if (kind !== 'goal') cs.forEach(c => out.push(`${cardIcon(c)} ${c.color} ${fmtMin(c)}`));
+    if (kind !== 'goal') cs.forEach(c => out.push(`${cardIcon(c)} ${c.y2 ? '2nd yellow (red)' : c.color} ${fmtMin(c)}`));
     if (kind === 'susp' && m.key === r.cause) out.push('⚠️ Caused the ban');
     if (kind === 'susp' && m.key === r.key) out.push(r.served ? '✅ Ban served in this match' : '🚫 Will miss this match');
     return out.length ? `<div class="evtag">${out.join(' · ')}</div>` : '';
@@ -1471,31 +1632,144 @@ function renderTeam(){
 }
 
 /* ---------- full fixture poster (World Cup style) ---------- */
-function renderPoster(){
-  const el = $('posterView'); if (!el) return;
-  if (!S.groups.length){ el.innerHTML = '<div class="card mut">No fixtures yet.</div>'; return; }
-  const ms = allMatches(), gms = ms.filter(m => !m.ko), kms = ms.filter(m => m.ko);
-  const dfmt = d => d.toLocaleDateString(undefined, {day: 'numeric', month: 'short', year: 'numeric'});
-  const range = ms.length ? (ms[0].when.toDateString() === ms.at(-1).when.toDateString() ? dfmt(ms[0].when) : dfmt(ms[0].when) + ' – ' + dfmt(ms.at(-1).when)) : '';
-  const rows = list => { let last = null, out = '';
-    list.forEach(m => {
-      const dk = m.when.toDateString();
-      if (dk !== last){ out += `<tr class="pday"><td colspan="7">${m.when.toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'})}</td></tr>`; last = dk; }
-      out += `<tr><td><span class="pno">${m.no}</span></td><td>${m.when.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'})}</td>
-        <td><span class="badge">${esc(m.stage)}</span></td>
-        <td style="text-align:right"><b>${esc(m.ready ? tname(m.home) : 'TBD')}</b></td>
-        <td class="pvs">${m.hs != null && m.as != null ? m.hs + ' – ' + m.as : 'vs'}</td>
-        <td style="text-align:left"><b>${esc(m.ready ? tname(m.away) : 'TBD')}</b></td><td class="mut">${esc(m.venue || '')}</td></tr>`;
+/* ---------- full fixture graphic (drawn, not a screenshot) ---------- */
+function bracketData(ms){
+  const byKey = {}; ms.forEach(m => byKey[m.key] = m);
+  const out = [];
+  if (S.ko){
+    const kr = koRounds(), lab = (r, i) => r === 0 && S.ko.labels ? S.ko.labels[i] : i + 1;
+    kr.forEach((rnd, r) => out.push(rnd.map((m, i) => {
+      const ph = side => `Winner ${shortRound(rnd.length * 4)} ${lab(r - 1, 2 * i + (side === 'h' ? 0 : 1))}`;
+      const L = (id, side) => id === undefined ? (r ? ph(side) : 'TBD') : id === null ? 'Bye' : tname(id);
+      return {tag: shortRound(rnd.length * 2) + (rnd.length > 1 ? ' ' + lab(r, i) : ''), h: L(m.home, 'h'), a: L(m.away, 'a'),
+        hs: m.hs, as: m.as, ph: m.ph, pa: m.pa, mm: byKey[`k${r}-${i}`],
+        win: m.winner != null && m.home != null && m.away != null ? (m.winner === m.home ? 'h' : 'a') : null};
+    })));
+    const w = kr.at(-1)[0].winner; out.champ = w != null ? tname(w) : null;
+    return out;
+  }
+  const plan = koPlan(S.groups.map(g => [`Group ${g} 1st`, `Group ${g} 2nd`]));
+  let first, labs;
+  if (plan){ first = plan.first.map(m => [m.home, m.away]); labs = plan.labels; }
+  else {
+    const seeds = [];
+    for (let pos = 0; pos < S.qualifiers; pos++) S.groups.forEach(g => { if (S.teams.filter(t => t.group === g).length > pos) seeds.push(`Group ${g} ${posLabel(pos)}`); });
+    if (seeds.length < 2) return out;
+    let size = 2; while (size < seeds.length) size *= 2;
+    const pairs = []; for (let i = 0; i < size / 2; i++) pairs.push([seeds[i] ?? null, seeds[size - 1 - i] ?? null]);
+    first = bracketOrder(size / 2).map(i => pairs[i]); labs = first.map((_, i) => i + 1);
+  }
+  let cur = first.map(p => ({h: p[0] ?? 'Bye', a: p[1] ?? 'Bye'})), cl = labs, teams = cur.length * 2;
+  for (;;){
+    out.push(cur.map((m, i) => ({tag: shortRound(teams) + (cur.length > 1 ? ' ' + cl[i] : ''), h: m.h, a: m.a})));
+    if (cur.length === 1) break;
+    const nx = [];
+    for (let i = 0; i < cur.length; i += 2){
+      const w = j => cur[j].a === 'Bye' ? cur[j].h : cur[j].h === 'Bye' ? cur[j].a : `Winner ${shortRound(teams)} ${cl[j]}`;
+      nx.push({h: w(i), a: w(i + 1)});
+    }
+    cur = nx; cl = cur.map((_, i) => i + 1); teams /= 2;
+  }
+  out.champ = null; return out;
+}
+function drawPoster(){
+  const ms = allMatches(), W = 1600, M = 50, F = 'system-ui,Segoe UI,Arial,sans-serif';
+  const gw = (W - 2 * M - 40) / 2;
+  const cards = S.groups.map(g => { const list = ms.filter(m => !m.ko && m.stage === 'Group ' + g);
+    return {g, list, teams: S.teams.filter(t => t.group === g).map(t => t.name), h: 46 + 34 + 32 + list.length * 36 + 18}; });
+  const rowsH = []; for (let i = 0; i < cards.length; i += 2) rowsH.push(Math.max(cards[i].h, cards[i + 1] ? cards[i + 1].h : 0));
+  const groupsH = 80 + rowsH.reduce((a, b) => a + b + 26, 0);
+  const B = bracketData(ms), R = B.length, n0 = R ? B[0].length : 0;
+  const gap = 70, champW = 230, colW = Math.min(300, (W - 2 * M - R * gap - champW) / Math.max(1, R)), boxH = 88, unit = boxH + 30;
+  const koH = n0 ? 130 + n0 * unit : 0, H = 230 + groupsH + koH + 70;
+  const c = document.createElement('canvas'); c.width = W * 2; c.height = H * 2;
+  const x = c.getContext('2d'); x.scale(2, 2); x.textBaseline = 'middle';
+  const rr = (X, Y, w, hh, r) => { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + hh, r); x.arcTo(X + w, Y + hh, X, Y + hh, r); x.arcTo(X, Y + hh, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); };
+  const fit = (s, w) => { s = String(s ?? ''); if (x.measureText(s).width <= w) return s; while (s.length > 1 && x.measureText(s + '…').width > w) s = s.slice(0, -1); return s + '…'; };
+  const T = (s, X, Y, font, col, align = 'left', w = 9999) => { x.font = font; x.fillStyle = col; x.textAlign = align; x.fillText(fit(s, w), X, Y); };
+  const when = d => d.toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short'}) + ' ' + d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+  // background + header
+  x.fillStyle = '#f3f4fa'; x.fillRect(0, 0, W, H);
+  const gr = x.createLinearGradient(0, 0, W, 200); gr.addColorStop(0, '#13235b'); gr.addColorStop(.6, '#5b4bb7'); gr.addColorStop(1, '#0f766e');
+  x.fillStyle = gr; x.fillRect(0, 0, W, 200);
+  const dfmt = d => d.toLocaleDateString(undefined, {day: 'numeric', month: 'long', year: 'numeric'});
+  const range = ms.length ? (ms[0].when.toDateString() === ms.at(-1).when.toDateString() ? dfmt(ms[0].when) : dfmt(ms[0].when) + '  –  ' + dfmt(ms.at(-1).when)) : '';
+  T('⚽', W / 2, 46, '40px ' + F, '#fff', 'center');
+  T((S.name || 'Tournament').toUpperCase(), W / 2, 100, '800 50px ' + F, '#fff', 'center', W - 100);
+  T(range, W / 2, 146, '600 22px ' + F, '#e6e9ff', 'center');
+  T(`${S.teams.length} TEAMS  ·  ${S.groups.length} GROUPS  ·  ${ms.length} MATCHES`, W / 2, 178, '600 16px ' + F, '#c9d2f0', 'center');
+  const section = (title, Y) => { T(title, M, Y, '800 26px ' + F, '#13235b'); x.fillStyle = '#5b4bb7'; x.fillRect(M, Y + 22, 70, 5); };
+  // group stage tables
+  let Y = 250; section('GROUP STAGE', Y); Y += 60;
+  cards.forEach((cd, k) => {
+    const X = M + (k % 2) * (gw + 40), top = Y + rowsH.slice(0, Math.floor(k / 2)).reduce((a, b) => a + b + 26, 0);
+    x.save(); x.shadowColor = 'rgba(19,35,91,.10)'; x.shadowBlur = 16; x.shadowOffsetY = 4; rr(X, top, gw, cd.h, 16); x.fillStyle = '#fff'; x.fill(); x.restore();
+    x.save(); rr(X, top, gw, cd.h, 16); x.clip(); x.fillStyle = '#13235b'; x.fillRect(X, top, gw, 46); x.restore();
+    T('GROUP ' + cd.g, X + 20, top + 23, '800 20px ' + F, '#fff');
+    T(cd.teams.length + ' teams', X + gw - 20, top + 23, '600 14px ' + F, '#c9d2f0', 'right');
+    T(cd.teams.join('   ·   '), X + 20, top + 63, '600 15px ' + F, '#3b4675', 'left', gw - 40);
+    const hy = top + 46 + 34 + 16;
+    T('#', X + 30, hy, '700 12px ' + F, '#8a90ad', 'center'); T('KICK-OFF', X + 60, hy, '700 12px ' + F, '#8a90ad');
+    T('HOME', X + 420, hy, '700 12px ' + F, '#8a90ad', 'right'); T('SCORE', X + 465, hy, '700 12px ' + F, '#8a90ad', 'center'); T('AWAY', X + 510, hy, '700 12px ' + F, '#8a90ad');
+    cd.list.forEach((m, j) => {
+      const ry = top + 46 + 34 + 32 + j * 36;
+      if (j % 2 === 0){ x.fillStyle = '#f6f7fb'; x.fillRect(X + 10, ry, gw - 20, 36); }
+      const cy = ry + 18;
+      rr(X + 16, cy - 11, 30, 22, 6); x.fillStyle = '#5b4bb7'; x.fill();
+      T(m.no, X + 31, cy, '700 12px ' + F, '#fff', 'center');
+      T(when(m.when), X + 60, cy, '500 14px ' + F, '#5a6390', 'left', 140);
+      const played = m.hs != null && m.as != null, hw = played && m.hs > m.as, aw = played && m.as > m.hs;
+      T(tname(m.home), X + 420, cy, (hw ? '800 ' : '600 ') + '16px ' + F, hw ? '#1f7a45' : '#1b2343', 'right', 205);
+      rr(X + 435, cy - 13, 60, 26, 8); x.fillStyle = played ? '#13235b' : '#e8ebf5'; x.fill();
+      T(played ? `${m.hs} – ${m.as}` : 'vs', X + 465, cy, '700 14px ' + F, played ? '#fff' : '#5b4bb7', 'center');
+      T(tname(m.away), X + 510, cy, (aw ? '800 ' : '600 ') + '16px ' + F, aw ? '#1f7a45' : '#1b2343', 'left', gw - 530);
     });
-    return `<table class="ptable"><tr><th>#</th><th>Time</th><th>Stage</th><th style="text-align:right">Team</th><th></th><th style="text-align:left">Team</th><th>Venue</th></tr>${out}</table>`; };
-  el.innerHTML = `<div class="poster" id="poster">
-    <div class="phd"><div style="font-size:2.4rem">⚽</div><h1>${esc(S.name)}</h1>
-      <div>${range}</div><div class="mut" style="color:#dfe5fa">${S.teams.length} teams · ${S.groups.length} groups · ${ms.length || ''} matches</div></div>
-    <div class="psec"><h2>Groups</h2><div class="pgroups">${S.groups.map(g => `<div class="pgroup"><div class="pgh">GROUP ${g}</div>
-      ${S.teams.filter(t => t.group === g).map(t => `<div class="pteam">${esc(t.name)}</div>`).join('')}</div>`).join('')}</div></div>
-    <div class="psec"><h2>Group stage</h2>${rows(gms)}</div>
-    <div class="psec"><h2>Knockout stage</h2>${kms.length ? rows(kms) : koSkeleton()}</div>
-    <div class="pfoot">Fixture as of ${new Date().toLocaleString()}</div></div>`;
+  });
+  // knockout flow chart
+  if (n0){
+    Y = 230 + groupsH; section('KNOCKOUT STAGE', Y);
+    const top = Y + 70, colX = r => M + r * (colW + gap);
+    const yc = (r, i) => top + (Math.pow(2, r) * i + (Math.pow(2, r) - 1) / 2) * unit + boxH / 2;
+    B.forEach((rnd, r) => T(roundName(rnd.length * 2).toUpperCase(), colX(r) + colW / 2, top - 14, '800 14px ' + F, '#5b4bb7', 'center'));
+    x.strokeStyle = '#9aa3d6'; x.lineWidth = 2.5; x.lineJoin = 'round';
+    for (let r = 1; r < R; r++) B[r].forEach((_, i) => {
+      const x1 = colX(r - 1) + colW, mx = x1 + gap / 2, y1 = yc(r - 1, 2 * i), y2 = yc(r - 1, 2 * i + 1), yp = yc(r, i);
+      x.beginPath(); x.moveTo(x1, y1); x.lineTo(mx, y1); x.lineTo(mx, y2); x.lineTo(x1, y2); x.moveTo(mx, yp); x.lineTo(colX(r), yp); x.stroke();
+    });
+    const fx = colX(R - 1) + colW, fy = yc(R - 1, 0);
+    x.beginPath(); x.moveTo(fx, fy); x.lineTo(colX(R), fy); x.stroke();
+    B.forEach((rnd, r) => rnd.forEach((m, i) => {
+      const bx = colX(r), by = yc(r, i) - boxH / 2;
+      x.save(); x.shadowColor = 'rgba(19,35,91,.12)'; x.shadowBlur = 12; x.shadowOffsetY = 3; rr(bx, by, colW, boxH, 12); x.fillStyle = '#fff'; x.fill(); x.restore();
+      rr(bx, by, colW, boxH, 12); x.strokeStyle = r === R - 1 ? '#f5b301' : '#d6dbeb'; x.lineWidth = r === R - 1 ? 2.5 : 1.5; x.stroke();
+      const meta = m.mm ? `#${m.mm.no} · ${when(m.mm.when)}` : '';
+      T(m.tag, bx + 12, by + 15, '800 12px ' + F, '#5b4bb7'); T(meta, bx + colW - 12, by + 15, '500 11px ' + F, '#8a90ad', 'right', colW - 80);
+      const row = (name, sc, pen, won, yy) => {
+        if (won){ x.fillStyle = '#e3f6ea'; x.fillRect(bx + 6, yy - 13, colW - 12, 26); }
+        const ph = /^(Winner|Group|TBD|Bye)/.test(name) && !(S.ko && m.mm);
+        T(name, bx + 12, yy, (won ? '800 ' : ph ? 'italic 500 ' : '600 ') + '15px ' + F, won ? '#1f7a45' : ph ? '#6b7391' : '#1b2343', 'left', colW - 70);
+        if (sc != null) T(sc + (pen != null ? ` (${pen})` : ''), bx + colW - 12, yy, '800 15px ' + F, won ? '#1f7a45' : '#13235b', 'right');
+      };
+      const tied = m.hs != null && m.hs === m.as && m.ph != null;
+      row(m.h, m.hs, tied ? m.ph : null, m.win === 'h', by + 42); 
+      x.fillStyle = '#eef0f6'; x.fillRect(bx + 10, by + 57, colW - 20, 1);
+      row(m.a, m.as, tied ? m.pa : null, m.win === 'a', by + 72);
+    }));
+    const cx = colX(R), cw = Math.min(champW - 10, W - M - cx);
+    x.save(); x.shadowColor = 'rgba(245,179,1,.35)'; x.shadowBlur = 18; rr(cx, fy - 60, cw, 120, 16);
+    const cg = x.createLinearGradient(cx, fy - 60, cx + cw, fy + 60); cg.addColorStop(0, '#fbbf24'); cg.addColorStop(1, '#f97316'); x.fillStyle = cg; x.fill(); x.restore();
+    T('🏆', cx + cw / 2, fy - 28, '34px ' + F, '#fff', 'center');
+    T('CHAMPION', cx + cw / 2, fy + 6, '800 14px ' + F, '#4a2a00', 'center');
+    T(B.champ || '?', cx + cw / 2, fy + 32, '800 18px ' + F, '#1b1033', 'center', cw - 20);
+  }
+  T(`${S.name || ''}  ·  Fixture as of ${new Date().toLocaleString()}`, W / 2, H - 32, '500 14px ' + F, '#8a90ad', 'center');
+  return c;
+}
+function renderPoster(){
+  const el = $('posterView'); if (!el || $('tab-poster').classList.contains('hidden')) return;
+  if (!S.groups.length){ el.innerHTML = '<div class="card mut">No fixtures yet.</div>'; return; }
+  try { el.innerHTML = `<img id="posterImg" alt="Full fixture" src="${drawPoster().toDataURL('image/png')}">`; }
+  catch(e){ console.warn(e); el.innerHTML = '<div class="card mut">Could not draw the fixture graphic.</div>'; }
 }
 function loadH2C(){
   return window.html2canvas ? Promise.resolve() : new Promise((res, rej) => {
@@ -1503,7 +1777,7 @@ function loadH2C(){
     s.onload = res; s.onerror = () => rej(new Error('Could not load the image tool. Check your internet connection.')); document.head.appendChild(s); });
 }
 async function posterBlob(){
-  await loadH2C(); const c = await html2canvas($('poster'), {scale: 2, backgroundColor: '#ffffff'});
+  const c = drawPoster();
   return new Promise(r => c.toBlob(r, 'image/png'));
 }
 const posterFile = () => (S.name || 'tournament').replace(/[^\w\- ]+/g, '').trim() + ' - fixture.png';
@@ -1528,8 +1802,8 @@ async function sharePoster(){
 }
 
 /* ---------- tabs & data ---------- */
-function showTab(t){ ['home','login','fixtures','setup','groups','knockout','match','squads','team','history','poster','evlist'].forEach(x => $('tab-' + x).classList.toggle('hidden', x !== t));
-  document.querySelectorAll('#sideNav [data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === t)); window.scrollTo(0, 0); }
+function showTab(t){ ['home','login','fixtures','setup','groups','knockout','match','squads','team','history','poster','evlist','shoot'].forEach(x => $('tab-' + x).classList.toggle('hidden', x !== t));
+  document.querySelectorAll('#sideNav [data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === t)); window.scrollTo(0, 0); if (t === 'poster') setTimeout(renderPoster, 0); }
 document.querySelectorAll('#sideNav [data-tab]').forEach(b => b.onclick = () => { showTab(b.dataset.tab); toggleMenu(false); });
 $('exportBtn').onclick = () => { const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(S, null, 2)], {type: 'application/json'})); a.download = 'data.json'; a.click(); };
