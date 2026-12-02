@@ -222,6 +222,13 @@ body.nosel,body.nosel *{user-select:none!important;-webkit-user-select:none!impo
 .y2 i:last-child{right:1px;top:7px;transform:rotate(8deg)}
 #posterImg{width:100%;display:block;border-radius:14px;box-shadow:0 4px 20px rgba(19,35,91,.12);background:#fff}
 @media print{ #posterImg{box-shadow:none;border-radius:0} }
+.podrow{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:12px;align-items:end}
+.pod{text-align:center;border-radius:14px;padding:14px 8px;background:#f6f7fb}
+.pod:nth-child(2){background:linear-gradient(135deg,#fde68a,#fbbf24);padding:22px 8px}
+.pmed{font-size:2rem}.plab{font-size:.8rem;font-weight:700;color:#5a6390;text-transform:uppercase;letter-spacing:.5px}
+.pname{font-size:1.1rem;font-weight:800;margin-top:4px}
+.third .w{color:#1f7a45}
+@media (max-width:700px){ .podrow{grid-template-columns:1fr} .pod:nth-child(2){order:-1} }
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -350,6 +357,7 @@ body.nosel,body.nosel *{user-select:none!important;-webkit-user-select:none!impo
 
   <!-- GROUPS -->
   <section id="tab-groups">
+    <div id="podG"></div>
     <div id="groupsView"></div>
     <div class="card" id="concView"></div>
     <div class="card" id="scorersView"></div>
@@ -753,10 +761,11 @@ function stillValid(){ return true; } // keep later scores; team names update au
 
 /* ---------- render ---------- */
 function render(){
+  if (S.ko && S.ko.labels) S.ko.labels = S.ko.labels.map((_, j) => j + 1);
   try { let ch = false; Object.keys(S.cards || {}).forEach(k => { if (mergeYellows(k)) ch = true; }); if (ch && isAdmin) save(); } catch(e){}
   try { autoKO(); } catch(e){ console.warn(e); }
   S.goals = S.goals || {}; S.cards = S.cards || {}; S.squads = S.squads || {}; S.fouls = S.fouls || {}; S.clocks = S.clocks || {};
-  try { renderConceded(); renderScorers(); renderCards(); renderSuspensions(); renderSquads(); renderHome(); renderFixtures(); renderHistory(); renderTournAdmin(); renderArch(); renderPoster(); if (!$('tab-team').classList.contains('hidden')) renderTeam(); if (!$('tab-evlist').classList.contains('hidden')) renderEvList(); if (!$('tab-shoot').classList.contains('hidden')) renderShoot(); try { renderOverride(); } catch(e){} if (isAdmin) renderRoles();
+  try { renderConceded(); renderScorers(); renderCards(); renderSuspensions(); renderSquads(); renderHome(); try { $('podG').innerHTML = podiumHtml(); } catch(e){} renderFixtures(); renderHistory(); renderTournAdmin(); renderArch(); renderPoster(); if (!$('tab-team').classList.contains('hidden')) renderTeam(); if (!$('tab-evlist').classList.contains('hidden')) renderEvList(); if (!$('tab-shoot').classList.contains('hidden')) renderShoot(); try { renderOverride(); } catch(e){} if (isAdmin) renderRoles();
   $('brandName').textContent = S.name || 'Tournament'; if (currentMatch && !$('tab-match').classList.contains('hidden')) renderMatch(); } catch(e){ console.warn(e); }
   $('title').textContent = '⚽ ' + (S.name || 'Football Tournament');
   $('modeBadge').textContent = isAdmin ? 'Admin' : role === 'manager' ? 'Manager · ' + (myTeam || '?') : 'Viewer';
@@ -793,7 +802,7 @@ function render(){
     return `<div class="ko">${lbl}${line(m.home, 'hs', 'ph')}${line(m.away, 'as', 'pa')}${tied ? `<button class="sec mini" onclick="openShoot('k${m.r}-${m.i}')">🥅 Shoot-out${m.ph != null && m.pa != null ? ' ' + m.ph + '–' + m.pa : ''}</button>` : ''}${ready ? `<button class="sec mini" onclick="openMatch('k${m.r}-${m.i}')">Details</button>${goalLine(`k${m.r}-${m.i}`)}` : ''}</div>`;
   }).join('')}</div>`).join('');
   const champ = rounds.at(-1)[0].winner;
-  $('champ').innerHTML = champ != null ? `<div class="champ">🏆 Champion: <b>${esc(tname(champ))}</b></div>` : '';
+  $('champ').innerHTML = thirdCard() + podiumHtml();
 }
 function scoreCell(handler, v, cls = 'score'){
   return isAdmin ? `<input class="${cls}" type="number" min="0" value="${v ?? ''}" onchange="${handler}">` : `<b>${v ?? '–'}</b>`;
@@ -803,6 +812,12 @@ function gm(id, field, val){ const m = S.matches.find(x => x.id === id); m[field
 /* ---------- match page & goals ---------- */
 let currentMatch = null, prevTab = 'home';
 function getMatch(key){
+  if (key === 'p3'){
+    const tt = thirdTeams(); if (!tt) return null;
+    const r = (S.ko && S.ko.third) || {};
+    return {home: tt[0], away: tt[1], hs: 0, as: 0, ph: r.ph, pa: r.pa, toss: r.toss, title: '3rd place play-off',
+            set: (f, v) => { S.ko.third = S.ko.third || {}; S.ko.third[f] = v; }};
+  }
   if (key[0] === 'g'){
     const m = S.matches.find(x => x.id === +key.slice(1)); if (!m) return null;
     return {home: m.home, away: m.away, hs: m.hs, as: m.as, toss: m.toss, title: `Group ${m.group} · Match ${matchNo(key)}`,
@@ -1252,7 +1267,7 @@ function renderHome(){
   }).join('');
   const played = done.length, total = ms.length;
   $('homeView').innerHTML = `
-    ${champ != null ? `<div class="card champ">🏆 Champion: <b>${esc(tname(champ))}</b></div>` : ''}
+    ${podiumHtml()}
     <div class="card"><span class="badge">${played} of ${total} matches played</span>
       <span class="badge">${(S.sched?.days || 1) === 1 ? 'One-day tournament' : S.sched.days + '-day tournament'}</span></div>
     ${live.length ? `<div class="card" style="border-color:var(--warn)"><h2>🔴 Live now</h2>${live.map(m => matchCard(m, true)).join('')}</div>` : ''}
@@ -1375,7 +1390,7 @@ function koPlan(byGroup){ // byGroup[g] = [1st, 2nd]
   }
   if (nat.length === 1) return {first: nat, labels: [1]};
   const order = [...nat.keys()].filter(i => i % 2 === 0).concat([...nat.keys()].filter(i => i % 2 === 1));
-  return {first: order.map(i => nat[i]), labels: order.map(i => i + 1)};
+  return {first: order.map(i => nat[i]), labels: order.map((_, j) => j + 1)};
 }
 
 /* ---------- organizer override of group positions (ties / toss) ---------- */
@@ -1475,7 +1490,46 @@ function afterFullTime(){
     <p style="text-align:center"><button onclick="closeModal(); openShoot('${k}')">Start penalty shoot-out</button> <button class="sec" onclick="closeModal()">Later</button></p>`);
 }
 function openShoot(k){ shootKey = k; renderShoot(); showTab('shoot'); }
-const shootOf = k => ((S.ko && S.ko.results[k.slice(1)]) || {}).shoot || {home: [], away: []};
+function shRes(k, create){
+  if (!S.ko) return null;
+  if (k === 'p3'){ if (create) S.ko.third = S.ko.third || {}; return S.ko.third || null; }
+  const kk = k.slice(1); if (create) S.ko.results[kk] = S.ko.results[kk] || {}; return S.ko.results[kk] || null;
+}
+// losing semi-finalists (undefined until each semi is decided)
+function thirdTeams(){
+  if (!S.ko) return null;
+  const sf = koRounds().find(r => r.length === 2); if (!sf) return null;
+  return sf.map(m => m.winner == null || m.home == null || m.away == null ? undefined : (m.winner === m.home ? m.away : m.home));
+}
+function podium(){
+  if (!S.ko) return {};
+  const fin = koRounds().at(-1)[0], champ = fin.winner;
+  const runner = champ != null && fin.home != null && fin.away != null ? (champ === fin.home ? fin.away : fin.home) : undefined;
+  const t3 = getMatch('p3'), third = t3 && t3.home != null && t3.away != null ? winner({home: t3.home, away: t3.away, hs: 0, as: 0, ph: t3.ph, pa: t3.pa, toss: t3.toss}) : undefined;
+  return {champ, runner, third};
+}
+function podiumHtml(){
+  const p = podium(); if (p.champ == null) return '';
+  const box = (medal, label, id, note) => `<div class="pod"><div class="pmed">${medal}</div><div class="plab">${label}</div>
+    <div class="pname">${id != null ? teamLink(id) : `<span class="mut">${note}</span>`}</div></div>`;
+  return `<div class="card podium"><h2 style="text-align:center;margin-bottom:10px">🏆 Final standings</h2><div class="podrow">
+    ${box('🥈', '1st Runner-up', p.runner, '')}${box('🥇', 'Tournament Champion', p.champ, '')}${box('🥉', '2nd Runner-up', p.third, 'Decided by 3rd place shoot-out')}</div></div>`;
+}
+function thirdCard(){
+  const t = getMatch('p3'); if (!t) return '';
+  const ready = t.home != null && t.away != null, sh = shootOf('p3'), started = sh.home.length || sh.away.length;
+  const w = ready ? podium().third : undefined;
+  const nm = id => esc(id == null ? 'Loser SF' : tname(id));
+  return `<div class="card third"><h3 style="margin-top:0">🥉 3rd place (2nd Runner-up) · Penalty shoot-out</h3>
+    <div class="row" style="display:flex;justify-content:space-between;gap:10px;font-size:1.05rem">
+      <b class="${w != null && w === t.home ? 'w' : ''}">${ready ? nm(t.home) : 'Loser SF1'}</b>
+      <b>${t.ph != null && t.pa != null ? t.ph + ' – ' + t.pa : 'vs'}</b>
+      <b class="${w != null && w === t.away ? 'w' : ''}">${ready ? nm(t.away) : 'Loser SF2'}</b></div>
+    ${w != null ? `<p style="text-align:center">🥉 <b>${esc(tname(w))}</b> finish 3rd</p>` : ''}
+    <p class="mut">The two losing semi-finalists take a penalty shoot-out (no match) to decide 3rd place.</p>
+    ${ready && (isAdmin || started) ? `<button onclick="openShoot('p3')">🥅 ${isAdmin && !started ? 'Start' : 'View'} 3rd place shoot-out</button>` : !ready ? '<p class="mut">Available once both semi-finals are decided.</p>' : ''}</div>`;
+}
+const shootOf = k => (shRes(k, false) || {}).shoot || {home: [], away: []};
 function shootState(sh){
   const sc = a => a.filter(x => x && x.scored === true).length, dn = a => a.filter(x => x && x.scored != null).length;
   const hg = sc(sh.home), ag = sc(sh.away), hd = dn(sh.home), ad = dn(sh.away);
@@ -1489,7 +1543,7 @@ function shootState(sh){
   return {hg, ag, hd, ad, decided, rounds};
 }
 function setKick(side, i, f, v){
-  const k = shootKey.slice(1), r = S.ko.results[k] = S.ko.results[k] || {};
+  const r = shRes(shootKey, true);
   r.shoot = r.shoot || {home: [], away: []};
   const a = r.shoot[side]; while (a.length <= i) a.push({player: '', scored: null});
   a[i] = a[i] || {player: '', scored: null}; a[i][f] = v;
@@ -1501,12 +1555,12 @@ function setKick(side, i, f, v){
     const m = getMatch(shootKey), w = st.decided === 'home' ? m.home : m.away;
     showModal(`<div class="lgIcon">🏆</div><h2 style="text-align:center">${esc(tname(w))} win the shoot-out</h2>
       <p style="text-align:center;font-size:1.2rem"><b>${st.hg} – ${st.ag}</b></p>
-      <p class="mut" style="text-align:center">${esc(tname(w))} go through to the next round.</p>
+      <p class="mut" style="text-align:center">${esc(tname(w))} ${shootKey === 'p3' ? 'finish 3rd (2nd runner-up).' : 'go through to the next round.'}</p>
       <p style="text-align:center"><button onclick="closeModal()">OK</button></p>`);
   }
 }
 function endShoot(){
-  const k = shootKey.slice(1), r = S.ko.results[k] = S.ko.results[k] || {};
+  const r = shRes(shootKey, true);
   r.shoot = r.shoot || {home: [], away: []};
   const st = shootState(r.shoot), m = getMatch(shootKey);
   if (st.hg !== st.ag){
@@ -1521,7 +1575,7 @@ function endShoot(){
 }
 function finishShoot(side){
   closeModal();
-  const k = shootKey.slice(1), r = S.ko.results[k], m = getMatch(shootKey), st = shootState(r.shoot);
+  const r = shRes(shootKey, true), m = getMatch(shootKey), st = shootState(r.shoot);
   r.shoot.ended = true; r.shoot.win = side;
   r.ph = st.hg; r.pa = st.ag;
   r.toss = st.hg === st.ag ? (side === 'home' ? m.home : m.away) : null;   // level shoot-out: decided by organizer
@@ -1529,18 +1583,19 @@ function finishShoot(side){
 }
 function resumeShoot(){
   if (!confirm('Re-open the shoot-out to add more kicks?')) return;
-  const r = S.ko.results[shootKey.slice(1)]; delete r.shoot.ended; delete r.shoot.win; r.toss = null;
+  const r = shRes(shootKey, true); delete r.shoot.ended; delete r.shoot.win; r.toss = null;
   const st = shootState(r.shoot); if (st.decided){ r.ph = st.hg; r.pa = st.ag; } else { r.ph = null; r.pa = null; }
   save(); render(); renderShoot();
 }
 function resetShoot(){
   if (!confirm('Clear the whole shoot-out?')) return;
-  const r = S.ko.results[shootKey.slice(1)]; if (r){ delete r.shoot; r.ph = null; r.pa = null; r.toss = null; }
+  const r = shRes(shootKey, true); if (r){ delete r.shoot; r.ph = null; r.pa = null; r.toss = null; }
   save(); render(); renderShoot();
 }
 function renderShoot(){
   const el = $('shootView'), m = shootKey && getMatch(shootKey);
   if (!m){ el.innerHTML = '<div class="card mut">Match not found.</div>'; return; }
+  if (m.home == null || m.away == null){ el.innerHTML = `<p><button class="sec" onclick="showTab('knockout')">← Back</button></p><div class="card mut">Available once both semi-finals are decided.</div>`; return; }
   const ae = document.activeElement; if (ae && el.contains(ae) && ae.tagName === 'INPUT') return;
   const sh = shootOf(shootKey), st = shootState(sh), order = [];
   for (let i = 0; i < st.rounds; i++) order.push(['home', i], ['away', i]);
@@ -1561,9 +1616,9 @@ function renderShoot(){
   const nx = nextIdx >= 0 ? order[nextIdx] : null;
   const status = st.decided ? `<div class="sres">🏆 <b>${esc(tname(st.decided === 'home' ? m.home : m.away))}</b> win the shoot-out ${st.hg} – ${st.ag}${st.ended ? ' <span class="mut">(ended by organizer' + (st.hg === st.ag ? ', level shoot-out' : '') + ')</span>' : ''}</div>`
     : nx ? `<p class="mut" style="text-align:center">${nx[1] >= KICKS ? '⚡ Sudden death · ' : ''}Next kick: <b>${esc(tname(nx[0] === 'home' ? m.home : m.away))}</b> (kick ${nx[1] + 1})</p>` : '';
-  el.innerHTML = `<p><button class="sec" onclick="openMatch('${shootKey}')">← Back to match</button></p>
+  el.innerHTML = `<p><button class="sec" onclick="${shootKey === 'p3' ? "showTab('knockout')" : "openMatch('" + shootKey + "')"}">← Back</button></p>
     <div class="card"><h2 style="text-align:center;margin-bottom:2px">🥅 Penalty shoot-out</h2>
-      <p class="mut" style="text-align:center;margin-top:0">${esc(m.title)} · Full time ${m.hs ?? 0} – ${m.as ?? 0}</p>
+      <p class="mut" style="text-align:center;margin-top:0">${esc(m.title)} · ${shootKey === 'p3' ? 'Losing semi-finalists – winner finishes 3rd' : 'Full time ' + (m.hs ?? 0) + ' – ' + (m.as ?? 0)}</p>
       <div class="mhead"><b>${esc(tname(m.home))}</b><span>${st.hg} : ${st.ag}</span><b>${esc(tname(m.away))}</b></div>${status}
       <table class="stable"><tr><th style="width:110px">Kick</th><th>${esc(tname(m.home))}</th><th>${esc(tname(m.away))}</th></tr>
       ${Array.from({length: st.rounds}, (_, i) => `<tr class="${i >= KICKS ? 'sd' : ''}"><td>${i < KICKS ? 'Kick ' + (i + 1) : '⚡ Sudden death ' + (i - KICKS + 1)}</td>
@@ -1761,6 +1816,9 @@ function drawPoster(){
     T('🏆', cx + cw / 2, fy - 28, '34px ' + F, '#fff', 'center');
     T('CHAMPION', cx + cw / 2, fy + 6, '800 14px ' + F, '#4a2a00', 'center');
     T(B.champ || '?', cx + cw / 2, fy + 32, '800 18px ' + F, '#1b1033', 'center', cw - 20);
+    const pd = podium();
+    T('🥈 ' + (pd.runner != null ? tname(pd.runner) : '1st Runner-up'), cx + 6, fy + 90, '700 15px ' + F, '#3b4675', 'left', cw);
+    T('🥉 ' + (pd.third != null ? tname(pd.third) : '2nd Runner-up (3rd place shoot-out)'), cx + 6, fy + 116, '700 15px ' + F, '#3b4675', 'left', cw);
   }
   T(`${S.name || ''}  ·  Fixture as of ${new Date().toLocaleString()}`, W / 2, H - 32, '500 14px ' + F, '#8a90ad', 'center');
   return c;
