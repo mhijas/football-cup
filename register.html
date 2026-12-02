@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Team Registration</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+:root{--navy:#13235b;--acc:#5b4bb7;--bg:#eef1f6;--line:#dfe4ee;--txt:#1b2343;--mut:#6b7391}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--txt)}
+.hero{background:linear-gradient(135deg,#13235b,#5b4bb7 60%,#0f766e);color:#fff;padding:34px 20px 70px;text-align:center}
+.hero h1{margin:6px 0 4px;font-size:1.7rem}.hero p{margin:0;opacity:.85}
+.topbar{display:flex;justify-content:flex-end;gap:10px;max-width:760px;margin:0 auto;padding:0 4px 10px}
+.topbar a{color:#fff;font-size:.9rem;text-decoration:none;opacity:.9}
+main{max-width:760px;margin:-50px auto 40px;padding:0 14px}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:22px;margin-bottom:16px;box-shadow:0 4px 18px rgba(19,35,91,.07)}
+h2{color:var(--navy);margin:0 0 10px;font-size:1.25rem}
+label{display:block;font-weight:600;font-size:.9rem;margin:12px 0 0;color:var(--navy)}
+input,textarea{width:100%;margin-top:6px;padding:11px 12px;font-size:1rem;border-radius:10px;border:1px solid #cfd6e6;background:#fff;color:var(--txt);font-family:inherit}
+button{background:var(--acc);color:#fff;border:0;border-radius:999px;padding:10px 18px;font-weight:600;font-size:.95rem;cursor:pointer}
+button.sec{background:#e8ebf5;color:var(--navy)}button.mini{padding:5px 11px;font-size:.8rem}button.danger{background:#e5484d}
+button[disabled]{opacity:.5;cursor:default}
+a{color:var(--acc)}
+.mut{color:var(--mut);font-size:.88rem}
+.err{background:#fdecec;color:#b42318;border-radius:8px;padding:9px 11px;margin-top:10px;font-size:.9rem}
+.ok{background:#e3f6ea;color:#1f7a45;border-radius:8px;padding:9px 11px;margin-top:10px;font-size:.9rem}
+.hidden{display:none!important}
+.tabs{display:flex;gap:6px;background:#eef0f7;border-radius:999px;padding:4px;margin-bottom:14px}
+.tabs button{flex:1;background:transparent;color:var(--navy)}.tabs button.on{background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.1)}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0}
+.step{text-align:center;font-size:.78rem;color:var(--mut)}
+.step b{display:flex;margin:0 auto 6px;width:34px;height:34px;border-radius:50%;align-items:center;justify-content:center;background:#e8ebf5;color:var(--navy)}
+.step.done b{background:#1f7a45;color:#fff}.step.cur b{background:var(--acc);color:#fff}.step.cur{color:var(--navy);font-weight:700}
+.badge{display:inline-block;font-size:.78rem;padding:3px 10px;border-radius:99px;background:#e8ebf5;color:#3b4675}
+.b-sub{background:#fff1c2;color:#7a5200}.b-ok{background:#e3f6ea;color:#1f7a45}.b-bad{background:#fdecec;color:#b42318}
+table{width:100%;border-collapse:collapse}th,td{padding:6px;border-bottom:1px solid var(--line);text-align:left}
+th{color:#5a6390;font-size:.85rem}
+td input{margin:0;padding:8px 10px}
+.rules{background:#f7f8fc;border:1px solid var(--line);border-radius:10px;padding:14px;max-height:340px;overflow:auto;line-height:1.55}
+.ack{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-weight:600;cursor:pointer;color:var(--txt)}
+.ack input{width:20px;height:20px;margin:1px 0 0;flex:0 0 auto}
+#modal{position:fixed;inset:0;background:rgba(10,15,40,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9}
+.mbox{background:#fff;border-radius:16px;padding:24px;max-width:420px;width:100%;text-align:center}
+@media (max-width:600px){ .steps{grid-template-columns:repeat(2,1fr)} .card{padding:16px} }
+</style>
+</head>
+<body>
+<div class="hero">
+  <div class="topbar"><a id="signOutLnk" class="hidden" href="#" onclick="event.preventDefault(); signOut()">Sign out</a></div>
+  <div style="font-size:2.2rem">⚽</div>
+  <h1 id="tName">Team registration</h1>
+  <p>Team registration portal</p>
+</div>
+<main>
+  <div class="card"><div class="steps" id="steps"></div></div>
+  <div id="view"><div class="card mut">Loading…</div></div>
+  <div class="card"><h2>📜 Match rules</h2><div id="rulesBox" class="mut">Loading…</div></div>
+  <p class="mut" style="text-align:center">Questions about registration? Contact the tournament organizer.</p>
+</main>
+<div id="modal" class="hidden" onclick="if(event.target===this) closeModal()"><div class="mbox" id="mbox"></div></div>
+<script>
+/* Same Firebase project as the tournament app (copied from index.html) */
+const firebaseConfig = {
+  apiKey: "AIzaSyD9vpCPem7J9Ssn8IzaDDbxNIZ_a00eDCM",
+  authDomain: "kpfm-football.firebaseapp.com",
+  projectId: "kpfm-football",
+  appId: "1:892784450155:web:6f3e5e55b9dedb5f866f2e"
+};
+/* OPTIONAL: email a copy of the registration form (see setup guide) */
+const EMAILJS = {serviceId: '', templateId: '', publicKey: ''};
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let db, auth, USER = null, REG, RULES = {}, TNAME = 'Tournament', mode = 'request', unsub = null;
+const splitPlayer = s => { const m = String(s).match(/^\s*(\d+)\s+(.*)$/); return m ? [m[1], m[2]] : ['', String(s)]; };
+const showModal = html => { $('mbox').innerHTML = html; $('modal').classList.remove('hidden'); };
+const closeModal = () => $('modal').classList.add('hidden');
+
+function init(){
+  if (!window.firebase || firebaseConfig.apiKey.startsWith('PASTE')){ $('view').innerHTML = '<div class="card err">Registration is not available yet: the Firebase settings are missing in register.html.</div>'; return; }
+  firebase.initializeApp(firebaseConfig); db = firebase.firestore(); auth = firebase.auth();
+  db.doc('settings/rules').onSnapshot(s => { RULES = s.exists ? s.data() : {}; renderRules(); draw(); }, () => { $('rulesBox').textContent = 'Could not load the rules.'; });
+  db.doc('tournaments/_index').get().then(s => {
+    const d = s.exists ? s.data() : {}, cur = d.current || 'main', e = (d.list || []).find(x => x.id === cur);
+    if (e && e.name){ TNAME = e.name; setTitle(); }
+    else db.collection('tournaments').doc(cur).get().then(t => { if (t.exists && t.data().name){ TNAME = t.data().name; setTitle(); } }).catch(() => {});
+  }).catch(() => {});
+  auth.onAuthStateChanged(u => {
+    USER = u; if (unsub){ unsub(); unsub = null; } REG = undefined;
+    $('signOutLnk').classList.toggle('hidden', !u);
+    if (u){
+      unsub = db.collection('registrations').doc(u.email.toLowerCase()).onSnapshot(s => { REG = s.exists ? {id: s.id, ...s.data()} : null; draw(); },
+        () => { REG = null; draw(); });
+    }
+    draw();
+  });
+}
+function setTitle(){ $('tName').textContent = TNAME; document.title = TNAME + ' – Team registration'; }
+function renderRules(){
+  $('rulesBox').className = '';
+  $('rulesBox').innerHTML = (!RULES.text && !RULES.pdf) ? '<p class="mut">The organizer has not published the match rules yet.</p>' :
+    `${RULES.text ? `<div class="rules">${esc(RULES.text).replace(/\n/g, '<br>')}</div>` : ''}
+     ${RULES.pdf ? `<p><a href="${RULES.pdf}" download="${esc(RULES.pdfName || 'match-rules.pdf')}">📄 Download ${esc(RULES.pdfName || 'match rules (PDF)')}</a></p>` : ''}
+     ${RULES.updated ? `<p class="mut">Last updated ${new Date(RULES.updated).toLocaleString()}</p>` : ''}`;
+}
+function drawSteps(n){
+  const names = ['Request access', 'Set password', 'Team & players', 'Organizer approval'];
+  $('steps').innerHTML = names.map((t, i) => `<div class="step ${i < n ? 'done' : i === n ? 'cur' : ''}"><b>${i < n ? '✓' : i + 1}</b>${t}</div>`).join('');
+}
+function draw(){
+  const ae = document.activeElement; if (ae && $('view').contains(ae) && ['INPUT', 'TEXTAREA'].includes(ae.tagName) && ae.type !== 'checkbox') return;
+  if (!USER){ drawSteps(mode === 'request' ? 0 : 1); $('view').innerHTML = startHtml(); return; }
+  if (REG === undefined){ $('view').innerHTML = '<div class="card mut">Loading your registration…</div>'; return; }
+  if (!REG){ drawSteps(1); $('view').innerHTML = `<div class="card"><h2>No registration found</h2>
+      <p>There is no team registration for <b>${esc(USER.email)}</b>. If you have not requested access yet, sign out and send a request first.</p>
+      <button class="sec" onclick="signOut()">Sign out</button></div>`; return; }
+  drawSteps(REG.status === 'approved' ? 4 : REG.status === 'submitted' ? 3 : 2);
+  $('view').innerHTML = formHtml();
+}
+function startHtml(){
+  return `<div class="card"><div class="tabs"><button class="${mode === 'request' ? 'on' : ''}" onclick="mode='request'; draw()">New team</button>
+      <button class="${mode === 'login' ? 'on' : ''}" onclick="mode='login'; draw()">Already approved? Sign in</button></div>
+    ${mode === 'request' ? `<h2>Request registration</h2>
+      <p class="mut">Send your details. When the organizer approves, you will receive an email to set your password (check your spam folder too).</p>
+      <form onsubmit="sendRequest(event)">
+        <label>Team manager name<input id="rqName" autocomplete="name"></label>
+        <label>Email<input id="rqEmail" type="email" autocomplete="email" placeholder="you@example.com"></label>
+        <label>Phone number<input id="rqPhone" type="tel" autocomplete="tel" placeholder="+971 50 123 4567"></label>
+        <label>Team name <span class="mut">(optional)</span><input id="rqTeam"></label>
+        <div id="msg" class="hidden"></div>
+        <button type="submit" id="rqBtn" style="width:100%;margin-top:14px">📨 Request registration</button></form>`
+    : `<h2>Sign in</h2>
+      <p class="mut">Use the email you registered with and the password you set from the email link.</p>
+      <form onsubmit="doLogin(event)">
+        <label>Email<input id="lgEmail" type="email" autocomplete="username"></label>
+        <label>Password<input id="lgPw" type="password" autocomplete="current-password"></label>
+        <div id="msg" class="hidden"></div>
+        <button type="submit" id="lgBtn" style="width:100%;margin-top:14px">Sign in</button></form>
+      <p style="text-align:center"><a href="#" onclick="forgot(event)">Forgot password / didn't get the email?</a></p>`}</div>`;
+}
+const msg = (t, ok) => { const m = $('msg'); if (m){ m.className = ok ? 'ok' : 'err'; m.textContent = t; } };
+async function sendRequest(e){
+  e.preventDefault();
+  const name = $('rqName').value.trim(), email = $('rqEmail').value.trim().toLowerCase(), phone = $('rqPhone').value.trim(), team = $('rqTeam').value.trim();
+  if (!name) return msg('Enter your name.');
+  if (!/^\S+@\S+\.\S+$/.test(email)) return msg('Enter a valid email address.');
+  if (!/^[+\d][\d\s\-()]{6,}$/.test(phone)) return msg('Enter a valid phone number.');
+  $('rqBtn').disabled = true;
+  try {
+    await db.collection('regRequests').doc(email).set({name, email, phone, team, status: 'pending', at: Date.now()});
+    ['rqName', 'rqEmail', 'rqPhone', 'rqTeam'].forEach(i => $(i).value = '');
+    msg('✅ Request sent. You will get an email to set your password once the organizer approves it.', true);
+  } catch(err){ msg(err.code === 'permission-denied' ? 'A request for this email already exists. Please wait for the organizer to review it.' : 'Could not send the request: ' + err.message); }
+  finally { $('rqBtn').disabled = false; }
+}
+async function doLogin(e){
+  e.preventDefault();
+  const email = $('lgEmail').value.trim(), pw = $('lgPw').value;
+  if (!email || !pw) return msg('Enter your email and password.');
+  $('lgBtn').disabled = true;
+  try { await auth.signInWithEmailAndPassword(email, pw); }
+  catch(err){ const c = err.code || ''; msg(c.includes('too-many') ? 'Too many attempts. Please wait a few minutes.' : c.includes('unauthorized-domain') ? 'This website is not authorised in Firebase (Authentication → Settings → Authorized domains).' : 'Incorrect email or password.'); }
+  finally { const b = $('lgBtn'); if (b) b.disabled = false; }
+}
+async function forgot(e){
+  e.preventDefault(); const email = $('lgEmail').value.trim();
+  if (!email) return msg('Enter your email above first.');
+  try { await auth.sendPasswordResetEmail(email); msg('If this email has been approved, a password link has been sent to ' + email + '.', true); } catch(err){ msg(err.message); }
+}
+function signOut(){ auth.signOut(); mode = 'login'; }
+const rulesVer = () => RULES.updated || 0;
+function prow(n){ const [no, nm] = splitPlayer(n || '');
+  return `<tr><td style="width:90px"><input class="pNo" type="number" min="0" max="999" value="${esc(no)}"></td><td><input class="pNm" value="${esc(nm)}" placeholder="Player name"></td>
+    <td style="width:44px"><button class="danger mini" onclick="this.closest('tr').remove()">✕</button></td></tr>`; }
+function formHtml(){
+  const r = REG, locked = r.status === 'submitted' || r.status === 'approved';
+  const players = r.players && r.players.length ? r.players : ['', '', '', '', ''];
+  const acked = !!r.ack && (r.ackV || 0) === rulesVer();
+  const badge = {draft: '<span class="badge">📝 Draft</span>', submitted: '<span class="badge b-sub">⏳ Waiting for organizer approval</span>',
+    approved: '<span class="badge b-ok">✅ Approved</span>', rejected: '<span class="badge b-bad">✏️ Changes requested</span>'}[r.status || 'draft'];
+  return `<div class="card"><h2 style="margin-bottom:6px">Your registration</h2>${badge}
+      ${r.status === 'rejected' && r.note ? `<div class="err">Organizer's note: ${esc(r.note)}</div>` : ''}
+      ${r.status === 'submitted' ? '<p class="mut">Your registration is with the organizer. You can edit it again only if changes are requested.</p>' : ''}
+      ${r.status === 'approved' ? '<p>🎉 Your team is registered. You can update your squad later from the tournament app (sign in there with the same email and password).</p>' : ''}
+      <p class="mut">Team manager: <b>${esc(r.name)}</b> · ${esc(r.email || r.id)} · ${esc(r.phone || '')}</p>
+      <label>Team name<input id="rgTeam" value="${esc(r.team || '')}" ${locked ? 'disabled' : ''}></label></div>
+    <div class="card"><h2>👥 Players</h2>
+      <table id="rgP"><tr><th>No.</th><th>Player name</th>${locked ? '' : '<th></th>'}</tr>
+      ${locked ? players.filter(Boolean).map(n => { const [no, nm] = splitPlayer(n); return `<tr><td>${esc(no)}</td><td>${esc(nm)}</td></tr>`; }).join('') : players.map(prow).join('')}</table>
+      ${locked ? '' : `<p><button class="sec mini" onclick="$('rgP').querySelector('tbody').insertAdjacentHTML('beforeend', prow(''))">+ Add player</button></p>`}</div>
+    <div class="card"><h2>✅ Accept the match rules</h2><p class="mut">Read the match rules (below) before submitting.</p>
+      <label class="ack"><input type="checkbox" id="rgAck" ${acked ? 'checked' : ''} ${locked ? 'disabled' : ''}> I have read the match rules and accept them on behalf of my team.</label>
+      ${r.ack && !acked && !locked ? '<div class="err">The rules have been updated since you accepted them. Please read them and tick the box again.</div>' : ''}</div>
+    <div class="card">${locked ? '' : '<button class="sec" onclick="saveReg(false)">💾 Save draft</button> <button onclick="saveReg(true)">📨 Submit for approval</button> '}
+      ${r.submittedAt ? `<button class="sec" onclick="printReg()">📄 Download / print my copy</button>
+        <p class="mut">Submitted ${new Date(r.submittedAt).toLocaleString()}${r.copySent ? ' · a copy was emailed to ' + esc(r.email || r.id) : ''}</p>` : ''}</div>`;
+}
+async function saveReg(submit){
+  const team = $('rgTeam').value.trim();
+  const rows = [...$('rgP').querySelectorAll('tr')].slice(1).map(tr => [tr.querySelector('.pNo').value.trim(), tr.querySelector('.pNm').value.trim()]).filter(x => x[1]);
+  const nos = rows.map(x => x[0]).filter(Boolean);
+  if (new Set(nos).size !== nos.length) return alert('Two players have the same jersey number.');
+  const players = rows.map(([no, nm]) => no ? no + ' ' + nm : nm), ack = $('rgAck').checked;
+  if (submit){
+    if (!team) return alert('Enter your team name.');
+    if (!players.length) return alert('Add at least one player.');
+    if (!RULES.text && !RULES.pdf) return alert('The match rules have not been published yet. Save a draft and submit once they are available.');
+    if (!ack) return alert('Please read the match rules and tick the box to accept them.');
+    if (!confirm('Submit your registration to the organizer? You cannot change it while it is being reviewed.')) return;
+  }
+  const data = {team, players, ack, ackV: ack ? rulesVer() : null, ackAt: ack ? (REG.ack && REG.ackV === rulesVer() ? REG.ackAt : Date.now()) : null,
+    status: submit ? 'submitted' : 'draft', updated: Date.now()};
+  if (submit) Object.assign(data, {submittedAt: Date.now(), copySent: false});
+  try {
+    document.activeElement && document.activeElement.blur();
+    await db.collection('registrations').doc(REG.id).set(data, {merge: true});
+    if (!submit) return alert('Draft saved.');
+    const copy = {...REG, ...data}, sent = await emailCopy(copy);
+    if (sent) db.collection('registrations').doc(REG.id).set({copySent: true}, {merge: true}).catch(() => {});
+    showModal(`<div style="font-size:2.4rem">📨</div><h2>Registration submitted</h2><p>The organizer will review <b>${esc(team)}</b>.</p>
+      <p class="mut">${sent ? 'A copy has been emailed to ' + esc(copy.email || copy.id) + '.' : 'Download your copy of the registration form below.'}</p>
+      <p><button class="sec" onclick="printReg()">📄 Download / print copy</button> <button onclick="closeModal()">OK</button></p>`);
+  } catch(e){ alert('Save failed: ' + e.message); }
+}
+function copyHtml(r){
+  const td = 'style="border:1px solid #cfd6e6;padding:6px 10px"';
+  const rows = (r.players || []).map((pl, i) => { const [no, nm] = splitPlayer(pl); return `<tr><td ${td}>${i + 1}</td><td ${td}>${esc(no)}</td><td ${td}>${esc(nm)}</td></tr>`; }).join('');
+  const st = {draft: 'Draft', submitted: 'Waiting for approval', approved: 'Approved', rejected: 'Changes requested'}[r.status] || r.status;
+  return `<div style="font-family:system-ui,Segoe UI,Arial,sans-serif;color:#1b2343;max-width:680px">
+    <div style="background:#13235b;color:#fff;padding:16px 20px;border-radius:10px"><div style="font-size:20px;font-weight:800">${esc(TNAME)}</div><div style="opacity:.85">Team registration form</div></div>
+    <table style="border-collapse:collapse;margin:16px 0">
+      <tr><td style="padding:4px 16px 4px 0"><b>Team</b></td><td>${esc(r.team)}</td></tr>
+      <tr><td style="padding:4px 16px 4px 0"><b>Team manager</b></td><td>${esc(r.name)}</td></tr>
+      <tr><td style="padding:4px 16px 4px 0"><b>Email</b></td><td>${esc(r.email || r.id)}</td></tr>
+      <tr><td style="padding:4px 16px 4px 0"><b>Phone</b></td><td>${esc(r.phone || '')}</td></tr>
+      <tr><td style="padding:4px 16px 4px 0"><b>Submitted</b></td><td>${r.submittedAt ? new Date(r.submittedAt).toLocaleString() : '–'}</td></tr>
+      <tr><td style="padding:4px 16px 4px 0"><b>Status</b></td><td>${esc(st)}</td></tr></table>
+    <h3 style="margin:8px 0">Players (${(r.players || []).length})</h3>
+    <table style="border-collapse:collapse;min-width:380px"><tr><th ${td}>#</th><th ${td}>No.</th><th ${td}>Player name</th></tr>${rows}</table>
+    <p style="margin-top:16px"><b>Match rules accepted:</b> ${r.ack ? 'Yes, on ' + new Date(r.ackAt).toLocaleString() : 'No'}</p></div>`;
+}
+function printReg(){
+  const w = window.open('', '_blank'); if (!w) return alert('Please allow pop-ups to download your copy.');
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Registration - ${esc(REG.team || '')}</title></head><body style="padding:24px">${copyHtml(REG)}
+    <p style="font-family:Arial;color:#888;font-size:12px;margin-top:20px">Choose "Save as PDF" in the print window to keep a copy.</p>
+    <script>setTimeout(function(){ print(); }, 400)<\/script></body></html>`);
+  w.document.close();
+}
+async function emailCopy(r){
+  if (!EMAILJS.serviceId || !EMAILJS.templateId || !EMAILJS.publicKey) return false;
+  try {
+    const res = await fetch('https://api.emailjs.com/api/v1.0/email/send', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({service_id: EMAILJS.serviceId, template_id: EMAILJS.templateId, user_id: EMAILJS.publicKey,
+        template_params: {to_email: r.email || r.id, to_name: r.name, tournament: TNAME, team: r.team, phone: r.phone || '',
+          players: (r.players || []).map((pl, i) => (i + 1) + '. ' + pl).join('\n'),
+          rules_ack: r.ack ? 'Yes, ' + new Date(r.ackAt).toLocaleString() : 'No', submitted: new Date(r.submittedAt).toLocaleString(), form_html: copyHtml(r)}})});
+    return res.ok;
+  } catch(e){ return false; }
+}
+init();
+</script>
+</body>
+</html>
