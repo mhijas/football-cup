@@ -101,7 +101,6 @@ function init(){
       TNAME = (t.exists && t.data().name) || (e && e.name) || 'Tournament'; setTitle();
     }, () => {});
   }, () => {});
-  }).catch(() => {});
   auth.onAuthStateChanged(u => {
     USER = u; if (unsub){ unsub(); unsub = null; } REG = undefined;
     $('signOutLnk').classList.toggle('hidden', !u);
