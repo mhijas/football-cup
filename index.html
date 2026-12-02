@@ -243,6 +243,20 @@ body:not(.is-admin) .admin-only{display:none!important}
 .ruleThumbs{display:flex;flex-wrap:wrap;gap:10px;margin:6px 0}
 .ruleThumbs div{position:relative}.ruleThumbs img{width:110px;height:110px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
 .ruleThumbs button{position:absolute;top:4px;right:4px}
+.prow{counter-increment:pl}.sqTable{counter-reset:pl}.seq{color:var(--mut);font-weight:700;text-align:center;width:40px}.seq::before{content:counter(pl)}
+#tab-teamreg .card{overflow:hidden}
+#regAdmin table{table-layout:auto;width:100%}
+#regAdmin td,#regAdmin th{white-space:normal!important;word-break:break-word;text-align:left;vertical-align:middle}
+#regAdmin td:last-child{text-align:right}
+#regAdmin td button{margin:2px 0 2px 4px}
+#regAdmin .regRev{overflow:hidden}
+#regAdmin .regRev p,#regAdmin .regRev details{word-break:break-word}
+@media (max-width:800px){
+  #regAdmin table,#regAdmin tbody,#regAdmin tr,#regAdmin td{display:block;width:100%}
+  #regAdmin tr:first-child{display:none}
+  #regAdmin tr{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:8px;background:#fafbff}
+  #regAdmin td{border:0;padding:3px 0;text-align:left!important}
+}
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -568,6 +582,7 @@ async function load(){
         SQ = {}; snap.forEach(d => { const x = d.data(); if (x.team) SQ[x.team] = x.players || []; });
         if (!isArchived()) S.squads = Object.assign({}, S.squads || {}, SQ); safeRender();
       }, err => console.warn(err));
+      db.doc('settings/reg').onSnapshot(s => { REGCFG = s.exists ? s.data() : {}; safeRender(); }, e => console.warn(e));
       db.doc('settings/rules').onSnapshot(s => { RULES = s.exists ? s.data() : {}; safeRender(); }, e => console.warn(e));
       db.doc('tournaments/_index').onSnapshot(snap => {
         const d = snap.exists ? snap.data() : {};
@@ -1149,36 +1164,52 @@ function pickedPlayer(id){
 }
 const canEditSquad = name => isAdmin || (role === 'manager' && sqKey(myTeam) === sqKey(name));
 const sqOpen = new Set();
-function toggleSq(id){ sqOpen.has(id) ? sqOpen.delete(id) : sqOpen.add(id); document.activeElement && document.activeElement.blur && document.activeElement.blur(); renderSquads(); }
-function sqAll(open){ S.teams.forEach(t => open ? sqOpen.add(t.id) : sqOpen.delete(t.id)); renderSquads(); }
+function toggleSq(id){ id = String(id); sqOpen.has(id) ? sqOpen.delete(id) : sqOpen.add(id); document.activeElement && document.activeElement.blur && document.activeElement.blur(); renderSquads(); }
+// teams in the tournament + registered teams not yet placed in a group
+function squadTeams(){
+  const list = S.teams.map(t => ({...t, id: String(t.id)}));
+  const have = new Set(list.map(t => sqKey(t.name).toLowerCase()));
+  const extra = new Set();
+  Object.keys(S.squads || {}).forEach(n => { if (n && !have.has(sqKey(n).toLowerCase()) && (S.squads[n] || []).length) extra.add(n); });
+  if (role === 'manager' && myTeam && !have.has(sqKey(myTeam).toLowerCase())) extra.add(myTeam);
+  let k = 0; [...extra].sort().forEach(n => { have.add(sqKey(n).toLowerCase()); list.push({id: 'x' + (k++), name: n, group: null}); });
+  return list;
+}
+function sqAll(open){ squadTeams().forEach(t => open ? sqOpen.add(t.id) : sqOpen.delete(t.id)); renderSquads(); }
 function renderSquads(){
-  if (!S.teams.length){ $('squadsView').innerHTML = '<div class="card mut">No teams yet.</div>'; return; }
+  const ALL = squadTeams();
+  if (!ALL.length){ $('squadsView').innerHTML = '<div class="card mut">No teams yet.</div>'; return; }
   if (document.activeElement && document.activeElement.closest && document.activeElement.closest('.sqcard')) return; // don't overwrite while typing
-  const anyEdit = S.teams.some(t => canEditSquad(t.name));
-  const teams = role === 'manager' ? [...S.teams].sort((a, b) => canEditSquad(b.name) - canEditSquad(a.name)) : S.teams;
+  const anyEdit = ALL.some(t => canEditSquad(t.name));
+  const teams = role === 'manager' ? [...ALL].sort((a, b) => canEditSquad(b.name) - canEditSquad(a.name)) : ALL;
   $('squadsView').innerHTML = (anyEdit ? `<div class="card"><p class="mut">Enter the jersey number and player name. Use + Add player for more rows, then click Save squad.
       ${role === 'manager' ? `<br>You are logged in as manager of <b>${esc(myTeam)}</b> and can edit only that squad.` : ''}</p></div>` : '') +
     `<p><button class="sec mini" onclick="sqAll(true)">Expand all</button> <button class="sec mini" onclick="sqAll(false)">Collapse all</button></p><div class="sqlist">${teams.map(t => {
       const sq = S.squads[t.name] || [], ed = canEditSquad(t.name);
-      return `<div class="card sqcard"><h3 class="sqHead" onclick="toggleSq(${t.id})">${sqOpen.has(t.id) ? '▾' : '▸'} ${esc(t.name)} <span class="badge">Group ${t.group}</span> <span class="badge">${sq.length} players</span></h3>` +
-        (!sqOpen.has(t.id) ? '' : ed ? `<table class="sqTable" data-team="${esc(t.name)}"><tr><th style="width:70px">No.</th><th>Player name</th><th></th></tr>
+      return `<div class="card sqcard"><h3 class="sqHead" onclick="toggleSq('${t.id}')">${sqOpen.has(t.id) ? '▾' : '▸'} ${esc(t.name)} ${t.group ? `<span class="badge">Group ${t.group}</span>` : '<span class="badge admin">Registered · not in a group yet</span>'} <span class="badge">${sq.length}${maxPlayers() ? ' / ' + maxPlayers() : ''} players</span></h3>` +
+        (!sqOpen.has(t.id) ? '' : ed ? `<table class="sqTable" data-team="${esc(t.name)}"><tr><th style="width:40px">#</th><th style="width:100px">Jersey No.</th><th>Player name</th><th></th></tr>
                  ${(sq.length ? sq : ['', '', '']).map(n => sqRow(n)).join('')}</table>
                <p><button class="sec mini" onclick="addSqRow(this)">+ Add player</button> <button onclick="saveSquad(this)">Save squad</button></p>`
-            : (sq.length ? `<table><tr><th style="width:70px">No.</th><th>Player name</th></tr>${sq.map(n => { const [no, nm] = splitPlayer(n);
-                 return `<tr><td>${esc(no)}</td><td>${esc(nm)}</td></tr>`; }).join('')}</table>` : '<p class="mut">Squad not entered yet.</p>')) + '</div>';
+            : (sq.length ? `<table><tr><th style="width:40px">#</th><th style="width:100px">Jersey No.</th><th>Player name</th></tr>${sq.map((n, i) => { const [no, nm] = splitPlayer(n);
+                 return `<tr><td>${i + 1}</td><td>${esc(no)}</td><td>${esc(nm)}</td></tr>`; }).join('')}</table>` : '<p class="mut">Squad not entered yet.</p>')) + '</div>';
     }).join('')}</div>`;
 }
 function splitPlayer(s){ const m = String(s).match(/^\s*(\d+)\s+(.*)$/); return m ? [m[1], m[2]] : ['', String(s)]; }
 function sqRow(n){ const [no, nm] = splitPlayer(n || '');
-  return `<tr><td><input class="sqNo" type="number" min="0" max="999" value="${esc(no)}" style="width:62px"></td>
+  return `<tr class="prow"><td class="seq"></td><td><input class="sqNo" type="number" min="0" max="999" value="${esc(no)}" placeholder="No." style="width:70px"></td>
     <td><input class="sqName" value="${esc(nm)}" placeholder="Player name" style="width:100%"></td>
     <td><button class="danger mini" onclick="this.closest('tr').remove()">✕</button></td></tr>`; }
-function addSqRow(btn){ btn.closest('.sqcard').querySelector('.sqTable tbody, .sqTable').insertAdjacentHTML('beforeend', sqRow('')); }
+function addSqRow(btn){
+  const t = btn.closest('.sqcard, .card').querySelector('.sqTable'), n = t.querySelectorAll('tr.prow').length, mx = maxPlayers();
+  if (mx && n >= mx) return alert(`The organizer allows a maximum of ${mx} players per team.`);
+  t.querySelector('tbody').insertAdjacentHTML('beforeend', sqRow(''));
+}
 async function saveSquad(btn){
   const tb = btn.closest('.sqcard').querySelector('.sqTable'), name = tb.dataset.team;
   const rows = [...tb.querySelectorAll('tr')].slice(1).map(r => [r.querySelector('.sqNo').value.trim(), r.querySelector('.sqName').value.trim()]).filter(r => r[1]);
   const nos = rows.map(r => r[0]).filter(Boolean);
   if (new Set(nos).size !== nos.length) return alert('Two players have the same jersey number.');
+  if (maxPlayers() && rows.length > maxPlayers()) return alert(`Maximum ${maxPlayers()} players per team. Remove ${rows.length - maxPlayers()} player(s).`);
   const players = [...new Set(rows.map(([no, nm]) => no ? no + ' ' + nm : nm))];
   const t = {blur(){}};
   try {
@@ -1572,7 +1603,8 @@ function koSkeleton(){
    create a free EmailJS account and paste the 3 values here (see setup guide).
    ===================================================================== */
 const EMAILJS = {serviceId: '', templateId: '', publicKey: ''};
-let REQS = [], REGS = [], MYREG = null, RULES = {}, unsubReg = [];
+let REQS = [], REGS = [], MYREG = null, RULES = {}, REGCFG = {}, unsubReg = [];
+const maxPlayers = () => +REGCFG.maxPlayers || 0;
 const regById = id => REGS.find(x => x.id === id);
 function regListen(){
   unsubReg.forEach(u => { try { u(); } catch(e){} }); unsubReg = []; REQS = []; REGS = []; MYREG = null;
@@ -1661,9 +1693,9 @@ function managerRegHtml(){
       <p class="mut">Team manager: <b>${esc(r.name)}</b> · ${esc(r.email || r.id)} · ${esc(r.phone || '')}</p>
       <label class="flab">Team name<input id="rgTeam" value="${esc(r.team || '')}" ${locked ? 'disabled' : ''}></label></div>
     <div class="card"><h2>👥 Players</h2>
-      <table id="rgPlayers" class="sqTable"><tr><th style="width:80px">No.</th><th>Player name</th>${locked ? '' : '<th></th>'}</tr>
-      ${locked ? players.filter(Boolean).map(n => { const [no, nm] = splitPlayer(n); return `<tr><td>${esc(no)}</td><td>${esc(nm)}</td></tr>`; }).join('') : players.map(n => sqRow(n)).join('')}</table>
-      ${locked ? '' : `<p><button class="sec mini" onclick="$('rgPlayers').querySelector('tbody').insertAdjacentHTML('beforeend', sqRow(''))">+ Add player</button></p>`}</div>
+      <table id="rgPlayers" class="sqTable"><tr><th style="width:40px">#</th><th style="width:100px">Jersey No.</th><th>Player name</th>${locked ? '' : '<th></th>'}</tr>
+      ${locked ? players.filter(Boolean).map((n, i) => { const [no, nm] = splitPlayer(n); return `<tr><td>${i + 1}</td><td>${esc(no)}</td><td>${esc(nm)}</td></tr>`; }).join('') : players.map(n => sqRow(n)).join('')}</table>
+      ${locked ? '' : `<p><button class="sec mini" onclick="addSqRow(this)">+ Add player</button></p>`}</div>
     <div class="card"><h2>📜 Match rules</h2>${rulesHtml()}
       <label class="ack"><input type="checkbox" id="rgAck" ${acked ? 'checked' : ''} ${locked ? 'disabled' : ''}> I have read the match rules and accept them on behalf of my team.</label>
       ${r.ack && !acked && !locked ? '<p class="lgErr">The rules have been updated since you accepted them. Please read them and tick the box again.</p>' : ''}</div>
@@ -1714,7 +1746,7 @@ function regCopyHtml(r){
       <tr><td style="padding:4px 16px 4px 0"><b>Submitted</b></td><td>${r.submittedAt ? new Date(r.submittedAt).toLocaleString() : '–'}</td></tr>
       <tr><td style="padding:4px 16px 4px 0"><b>Status</b></td><td>${esc({draft: 'Draft', submitted: 'Waiting for approval', approved: 'Approved', rejected: 'Changes requested'}[r.status] || r.status)}</td></tr></table>
     <h3 style="margin:8px 0">Players (${(r.players || []).length})</h3>
-    <table style="border-collapse:collapse;min-width:380px"><tr><th ${td}>#</th><th ${td}>No.</th><th ${td}>Player name</th></tr>${rows}</table>
+    <table style="border-collapse:collapse;min-width:380px"><tr><th ${td}>#</th><th ${td}>Jersey No.</th><th ${td}>Player name</th></tr>${rows}</table>
     <p style="margin-top:16px"><b>Match rules accepted:</b> ${r.ack ? 'Yes, on ' + new Date(r.ackAt).toLocaleString() : 'No'}</p></div>`;
 }
 function printReg(r){
@@ -1761,7 +1793,11 @@ function renderRegAdmin(){
     ${subm.length ? subm.map(card).join('') : '<p class="mut">Nothing to review.</p>'}
     <h3>3. Team managers</h3>
     ${mgrTable(rest)}
-    <h3>4. Match rules</h3>
+    <h3>4. Squad size</h3>
+    <p>Maximum players per team <input id="maxPl" type="number" min="1" max="99" value="${maxPlayers() || ''}" placeholder="No limit" style="width:100px">
+      <button class="sec" onclick="saveMaxPl()">Save</button></p>
+    <p class="mut">Team managers cannot add more players than this on the registration page or the Squads page. Leave empty for no limit.</p>
+    <h3>5. Match rules</h3>
     <p class="mut">Shown on the registration page. Team managers must accept them before submitting. If you change the rules, managers who have not been approved yet must accept them again.</p>
     <textarea id="rulesTxt" class="sqText" rows="8" placeholder="Type or paste the match rules here">${esc(RULES.text || '')}</textarea>
     <p>Rule images (optional, JPG/PNG, up to 6 images): <input type="file" id="rulesImgs" accept="image/*" multiple></p>
@@ -1815,6 +1851,12 @@ async function restoreMgr(email){
   if (!confirm(`Restore ${email} as team manager${team ? ' of ' + team : ''}?`)) return;
   try { await db.collection('roles').doc(email).set({role: 'manager', team}); loadRoles(); if (!team) changeMgrTeam(email); } catch(e){ alert('Failed: ' + e.message); }
 }
+async function saveMaxPl(){
+  const v = parseInt($('maxPl').value) || 0;
+  if (v < 0 || v > 99) return alert('Enter a number between 1 and 99, or leave empty for no limit.');
+  try { document.activeElement.blur(); await db.doc('settings/reg').set({maxPlayers: v || null}, {merge: true}); alert(v ? `Maximum set to ${v} players per team.` : 'Player limit removed.'); }
+  catch(e){ alert('Save failed: ' + e.message); }
+}
 async function approveReq(id){
   const r = REQS.find(x => x.id === id); if (!r) return;
   if (!confirm(`Approve ${r.name} (${r.email})?\n\nA login will be created and a password-setup email sent to them.`)) return;
@@ -1844,6 +1886,7 @@ async function approveReg(id){
   const r = regById(id); if (!r) return;
   const clash = REGS.find(x => x.id !== id && x.status === 'approved' && (x.team || '').trim().toLowerCase() === (r.team || '').trim().toLowerCase());
   if (clash) return alert(`Another approved team is already called "${r.team}". Use "Request changes" to ask for a different name.`);
+  if (maxPlayers() && (r.players || []).length > maxPlayers() && !confirm(`${r.team} has ${(r.players || []).length} players, more than the limit of ${maxPlayers()}. Approve anyway?`)) return;
   if (!confirm(`Approve team "${r.team}" with ${(r.players || []).length} players?`)) return;
   try {
     await db.collection('registrations').doc(id).set({status: 'approved', note: '', approvedAt: Date.now()}, {merge: true});
