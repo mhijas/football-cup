@@ -1,0 +1,1642 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0b1530">
+<title>Schedule & Results</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+:root{--ink:#0b1530;--ink2:#1c2b5a;--bg:#f2f4f8;--card:#fff;--line:#e4e8f0;--mut:#6b7491;--acc:#6d28d9;--acc2:#0ea5e9;--live:#e11d48;--win:#0f9d58}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+button{font:inherit;cursor:pointer}
+.wrap{max-width:1120px;margin:0 auto;padding:0 16px}
+.hidden{display:none!important}
+/* hero */
+.hero{background:radial-gradient(900px 300px at 15% -20%,#4c1d95 0%,transparent 60%),radial-gradient(700px 300px at 100% 0%,#075985 0%,transparent 55%),var(--ink);color:#fff;padding:22px 0 26px}
+.hero .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.brand{font-weight:800;letter-spacing:.14em;font-size:.72rem;opacity:.8}
+.tsel select{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:6px 12px;font-size:.85rem;max-width:220px}
+.tsel option{color:#000}
+.hero h1{margin:14px 0 6px;font-size:clamp(1.6rem,4.5vw,2.6rem);line-height:1.1;letter-spacing:-.01em}
+.meta{display:flex;flex-wrap:wrap;gap:8px;opacity:.9;font-size:.85rem}
+.meta span{background:rgba(255,255,255,.1);border-radius:999px;padding:4px 10px}
+.prog{height:6px;background:rgba(255,255,255,.15);border-radius:99px;margin-top:14px;overflow:hidden;max-width:420px}
+.prog i{display:block;height:100%;background:linear-gradient(90deg,var(--acc2),#a78bfa)}
+/* tabs */
+.tabs{position:sticky;top:0;z-index:20;background:var(--ink2);box-shadow:0 2px 10px rgba(0,0,0,.15)}
+.tabs .wrap{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.tabs .wrap::-webkit-scrollbar{display:none}
+.tabs button{background:none;border:0;color:#c9d2f0;padding:14px 14px 12px;font-weight:700;font-size:.92rem;border-bottom:3px solid transparent;white-space:nowrap}
+.tabs button.on{color:#fff;border-bottom-color:var(--acc2)}
+/* live strip */
+.liveStrip{background:#fff;border-bottom:1px solid var(--line)}
+.liveStrip .wrap{display:flex;gap:10px;overflow-x:auto;padding:10px 16px}
+.lchip{flex:0 0 auto;display:flex;align-items:center;gap:8px;border:1px solid #fecdd3;background:#fff1f2;border-radius:12px;padding:8px 12px;font-size:.85rem}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--live);animation:pulse 1.2s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(225,29,72,.6)}70%{box-shadow:0 0 0 8px rgba(225,29,72,0)}100%{box-shadow:0 0 0 0 rgba(225,29,72,0)}}
+main{padding:18px 16px 60px}
+/* filters */
+.filters{display:flex;flex-direction:column;gap:10px;margin-bottom:16px}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:8px 14px;font-weight:600;font-size:.85rem}
+.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.chip b{font-weight:800;color:var(--live);margin-left:4px}
+.chip.on b{color:#fecdd3}
+.frow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.frow select{border:1px solid var(--line);border-radius:999px;padding:8px 12px;background:#fff;font-weight:600;color:var(--ink)}
+/* day sections & match cards */
+.dayh{display:flex;align-items:baseline;gap:10px;margin:22px 0 10px}
+.dayh h2{margin:0;font-size:1.05rem}
+.dayh span{color:var(--mut);font-size:.85rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px}
+.mc{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;box-shadow:0 1px 2px rgba(11,21,48,.04);transition:transform .12s,box-shadow .12s}
+.mc:hover{transform:translateY(-1px);box-shadow:0 8px 20px rgba(11,21,48,.08)}
+.mc.live{border-color:#fda4af;box-shadow:0 0 0 2px #ffe4e6}
+.mtop{display:flex;align-items:center;gap:8px;font-size:.75rem;color:var(--mut);font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px}
+.mtop .stg{color:var(--acc)}
+.mtop .st{margin-left:auto}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 9px;background:#eef1f7;color:var(--ink);font-size:.75rem;text-transform:none;letter-spacing:0}
+.pill.live{background:var(--live);color:#fff}.pill.live .dot{background:#fff}
+.pill.ft{background:var(--ink);color:#fff}
+.trow{display:flex;align-items:center;gap:10px;padding:5px 0}
+.trow .nm{flex:1;font-weight:600;font-size:.98rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trow .sc{font-weight:800;font-size:1.15rem;min-width:28px;text-align:right}
+.trow .pn{font-size:.75rem;color:var(--mut);font-weight:700}
+.trow.win .nm,.trow.win .sc{color:var(--ink)}
+.trow.lose .nm,.trow.lose .sc{color:#9aa1b8;font-weight:500}
+.trow.tbd .nm{color:#9aa1b8;font-style:italic;font-weight:500}
+.crest{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:.7rem;flex:0 0 auto;letter-spacing:.02em}
+.crest.ph{background:#e4e8f0!important;color:#9aa1b8}
+.mfoot{margin-top:6px;font-size:.78rem;color:var(--mut);border-top:1px dashed var(--line);padding-top:6px;display:flex;gap:10px;flex-wrap:wrap}
+.empty{background:#fff;border:1px dashed var(--line);border-radius:16px;padding:30px;text-align:center;color:var(--mut)}
+/* standings */
+.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:14px}
+.box{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.box h3{margin:0;padding:12px 16px;background:var(--ink);color:#fff;font-size:.95rem;letter-spacing:.06em}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+th{font-size:.72rem;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;font-weight:700;padding:8px 6px;text-align:center}
+td{padding:9px 6px;border-top:1px solid var(--line);text-align:center}
+td.tm,th.tm{text-align:left}
+td.tm{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}
+tr.q td:first-child{box-shadow:inset 3px 0 0 var(--acc2)}
+.pos{color:var(--mut);font-weight:700;width:28px}
+.pts{font-weight:800}
+.form{display:flex;gap:3px;justify-content:center}
+.form i{width:16px;height:16px;border-radius:4px;font-style:normal;font-size:.6rem;font-weight:800;color:#fff;display:inline-flex;align-items:center;justify-content:center}
+.form .W{background:var(--win)}.form .D{background:#9aa1b8}.form .L{background:var(--live)}
+.legend{font-size:.78rem;color:var(--mut);padding:10px 16px;border-top:1px solid var(--line)}
+/* bracket */
+.bracket{display:flex;gap:18px;overflow-x:auto;padding-bottom:10px}
+.bcol{min-width:240px;display:flex;flex-direction:column;justify-content:space-around;gap:14px}
+.bcol h4{margin:0 0 4px;text-align:center;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}
+.bm{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 10px;text-align:left;width:100%}
+.bm .tag{font-size:.7rem;color:var(--mut);font-weight:700;margin-bottom:4px}
+.bm.ph{border-style:dashed;background:#fafbfe}
+.podium{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:10px;align-items:end;margin-top:18px}
+.pd{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px 10px;text-align:center}
+.pd.g{background:linear-gradient(160deg,#fde68a,#f59e0b);border:0;padding:24px 10px}
+.pd .m{font-size:2rem}.pd .l{font-size:.72rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#4b5270}
+.pd .n{font-weight:800;margin-top:4px}
+/* teams */
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.tc{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;text-align:left;display:flex;gap:12px;align-items:center}
+.tc .crest{width:44px;height:44px;font-size:.9rem}
+.tc b{display:block}.tc small{color:var(--mut)}
+/* stats */
+.list li{display:flex;align-items:center;gap:10px;padding:10px 16px;border-top:1px solid var(--line)}
+.list{list-style:none;margin:0;padding:0}
+.list .rk{width:22px;color:var(--mut);font-weight:800}
+.list .v{margin-left:auto;font-weight:800}
+/* sheet */
+#sheet{position:fixed;inset:0;z-index:50}
+.sheetBg{position:absolute;inset:0;background:rgba(11,21,48,.55)}
+.sheetBox{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:min(720px,100%);max-height:92vh;overflow:auto;background:var(--bg);border-radius:22px 22px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.25);animation:up .22s ease}
+@keyframes up{from{transform:translate(-50%,40px);opacity:.5}to{transform:translate(-50%,0);opacity:1}}
+.sheetBox .x{position:absolute;right:14px;top:12px;border:0;background:rgba(255,255,255,.2);color:#fff;width:34px;height:34px;border-radius:50%;font-size:1rem;z-index:2}
+.shead{background:var(--ink);color:#fff;padding:22px 18px 20px;border-radius:22px 22px 0 0;text-align:center}
+.shead .stg{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;opacity:.75}
+.sboard{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;margin-top:14px}
+.sboard .t{display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:700}
+.sboard .crest{width:54px;height:54px;font-size:1rem}
+.sboard .big{font-size:2.6rem;font-weight:800;letter-spacing:.02em}
+.sstat{margin-top:8px;font-size:.85rem;opacity:.9}
+.sbody{padding:16px}
+.tl{background:#fff;border:1px solid var(--line);border-radius:16px;padding:6px 0}
+.ev{display:grid;grid-template-columns:1fr 56px 1fr;align-items:center;padding:8px 12px;font-size:.9rem}
+.ev .mn{text-align:center;font-weight:800;color:var(--mut);font-size:.8rem}
+.ev .l{text-align:right}.ev .r{text-align:left}
+.sec{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:800;margin:16px 4px 8px}
+.y2{display:inline-block;width:11px;height:15px;background:#e11d48;border-radius:2px;position:relative;vertical-align:-2px;box-shadow:inset 3px 0 0 #facc15}
+.squad li{padding:8px 16px}
+.squad .no{display:inline-block;min-width:30px;font-weight:800;color:var(--acc)}
+.ffsec{margin-bottom:26px}
+.ffsec h2{font-size:.85rem;letter-spacing:.12em;text-transform:uppercase;color:var(--acc);margin:0 0 10px;padding-bottom:6px;border-bottom:2px solid #ece9fb}
+.ffgroups{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.ffg{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.ffgh{background:var(--ink);color:#fff;font-weight:800;letter-spacing:.12em;font-size:.8rem;text-align:center;padding:9px}
+.fft{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;border-top:1px solid var(--line);padding:9px 12px;font-weight:600;text-align:left;color:var(--ink)}
+.fft:first-of-type{border-top:0}
+.fft .crest{width:24px;height:24px;font-size:.6rem}
+.fftable td{padding:9px 6px}
+.ffday td{background:#f4f2fd;color:var(--ink);font-weight:800;text-align:left;font-size:.82rem;letter-spacing:.02em}
+.ffr{cursor:pointer}.ffr:hover td{background:#fafbfe}
+.ffn{display:inline-block;min-width:26px;padding:2px 6px;border-radius:6px;background:var(--acc);color:#fff;font-weight:800;font-size:.72rem}
+.fftime{color:var(--mut);font-size:.82rem;white-space:nowrap;width:70px}
+.ffgrp{width:28px;font-weight:800;color:var(--acc);font-size:.8rem}
+.ffh{text-align:right;font-weight:600}.ffa{text-align:left;font-weight:600}
+.ffh .crest,.ffa .crest{width:22px;height:22px;font-size:.55rem;vertical-align:middle}
+.ffh.w,.ffa.w{font-weight:800}.ffh.l,.ffa.l{color:#9aa1b8;font-weight:500}
+.ffs{font-weight:800;white-space:nowrap;width:64px;color:var(--ink)}
+.pact{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:14px}
+.mut2{color:var(--mut);font-size:.85rem}
+.pbtns{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.posterImg{width:100%;display:block;border-radius:16px;box-shadow:0 6px 24px rgba(11,21,48,.12);background:#fff}
+.pthumb{position:relative;cursor:zoom-in}
+.ptap{position:absolute;right:12px;bottom:12px;background:rgba(11,21,48,.8);color:#fff;font-weight:700;font-size:.82rem;padding:7px 12px;border-radius:999px}
+#zoom{position:fixed;inset:0;z-index:80;background:#0b1530;display:flex;flex-direction:column}
+.zbar{display:flex;align-items:center;gap:6px;padding:10px 12px;color:#fff;background:rgba(255,255,255,.06)}
+.zbar .zt{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zbar button{background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:10px;min-width:38px;height:38px;font-size:1.05rem;font-weight:700}
+.zbar .zx{background:#e11d48}
+#zPct{min-width:48px;text-align:center;font-size:.85rem;opacity:.85}
+.zarea{flex:1;position:relative;overflow:hidden;touch-action:none;cursor:grab}
+.zarea:active{cursor:grabbing}
+#zImg{position:absolute;left:0;top:0;transform-origin:0 0;user-select:none;-webkit-user-drag:none;max-width:none}
+.zhint{color:#9aa3c7;font-size:.75rem;text-align:center;padding:6px}
+.acc{background:#fff;border:1px solid var(--line);border-radius:14px;margin-bottom:10px;overflow:hidden}
+.acc summary{list-style:none;display:flex;align-items:center;gap:10px;padding:14px 16px;font-weight:800;cursor:pointer;user-select:none}
+.acc summary::-webkit-details-marker{display:none}
+.acc summary::after{content:'▸';margin-left:auto;color:var(--mut);transition:transform .15s}
+.acc[open] summary::after{transform:rotate(90deg)}
+.acc .cnt{background:#eef1f7;color:var(--ink);border-radius:999px;padding:2px 9px;font-size:.78rem}
+.accb{padding:0 12px 12px}
+.accb .box{border:0}
+@media (max-width:640px){
+  .pbtns{margin-left:0}
+  .ffgrp,.fftime{font-size:.72rem}
+  .ffh .crest,.ffa .crest{display:none}
+  .fftable td{padding:8px 4px;font-size:.82rem}
+
+  .grid,.sgrid{grid-template-columns:1fr}
+  .podium{grid-template-columns:1fr}.pd.g{order:-1}
+  th.hm,td.hm{display:none}
+}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+  <div class="top"><span class="brand">⚽ SCHEDULE &amp; RESULTS</span><span class="tsel hidden"><select id="tSel" onchange="pick(this.value)"></select></span></div>
+  <h1 id="tName">Loading…</h1>
+  <div class="meta" id="tMeta"></div>
+  <div class="prog"><i id="tProg" style="width:0"></i></div>
+</div></header>
+<nav class="tabs"><div class="wrap" id="tabs"></div></nav>
+<div class="liveStrip hidden" id="liveStrip"><div class="wrap" id="liveWrap"></div></div>
+<main class="wrap" id="view"><div class="empty">Loading…</div></main>
+<div id="zoom" class="hidden">
+  <div class="zbar"><span class="zt" id="zTitle">Tournament fixture</span>
+    <button onclick="zoomBy(1/1.4)" title="Zoom out">−</button><span id="zPct">100%</span><button onclick="zoomBy(1.4)" title="Zoom in">+</button>
+    <button onclick="zoomFit()" title="Fit to screen">⤢</button><button onclick="downloadPoster()" title="Download">⬇️</button><button class="zx" onclick="closeZoom()" title="Close">✕</button></div>
+  <div class="zarea" id="zArea"><img id="zImg" alt="Tournament fixture" draggable="false"></div>
+  <div class="zhint">Pinch or use + / − to zoom · drag to move · double-tap to zoom in/out</div>
+</div>
+<div id="sheet" class="hidden"><div class="sheetBg" onclick="closeSheet()"></div><div class="sheetBox"><button class="x" onclick="closeSheet()">✕</button><div id="sheetBody"></div></div></div>
+
+<script>
+/* Same Firebase project as the tournament app (read-only view, no sign-in needed) */
+const firebaseConfig = {
+  apiKey: "AIzaSyD9vpCPem7J9Ssn8IzaDDbxNIZ_a00eDCM",
+  authDomain: "kpfm-football.firebaseapp.com",
+  projectId: "kpfm-football",
+  appId: "1:892784450155:web:6f3e5e55b9dedb5f866f2e"
+};
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let db, S = null, TID = null, IDX = {}, SQ = [], unsub = null;
+let tab = 'matches', fDay = 'all', fStat = 'all', fTeam = '', sheet = null;
+
+/* ---------- data ---------- */
+function init(){
+  if (!window.firebase || firebaseConfig.apiKey.startsWith('PASTE')){ $('view').innerHTML = '<div class="empty">Firebase settings are missing.</div>'; return; }
+  firebase.initializeApp(firebaseConfig); db = firebase.firestore();
+  const want = new URLSearchParams(location.search).get('t');
+  db.doc('tournaments/_index').onSnapshot(s => { IDX = s.exists ? s.data() : {}; if (!TID) pick(want || IDX.current || 'main'); else fillSel(); }, () => { if (!TID) pick(want || 'main'); });
+  db.collection('squads').onSnapshot(s => { SQ = []; s.forEach(d => SQ.push(d.data())); draw(); }, () => {});
+  setInterval(tick, 1000);
+}
+function pick(id){
+  TID = id; fDay = 'all'; fStat = 'all'; fTeam = '';
+  if (unsub) unsub();
+  unsub = db.collection('tournaments').doc(id).onSnapshot(s => {
+    S = s.exists ? Object.assign({name: 'Tournament', groups: [], teams: [], matches: [], ko: null, goals: {}, cards: {}, clocks: {}, schedOv: {}, order: [], qualifiers: 2}, s.data()) : null;
+    fillSel(); draw();
+  }, e => { $('view').innerHTML = `<div class="empty">Could not load the tournament (${esc(e.message)}).</div>`; });
+}
+function fillSel(){
+  const list = (IDX.list || []).slice().sort((a, b) => (b.created || 0) - (a.created || 0));
+  const w = document.querySelector('.tsel'); w.classList.toggle('hidden', list.length < 2);
+  $('tSel').innerHTML = list.map(t => `<option value="${esc(t.id)}" ${t.id === TID ? 'selected' : ''}>${esc(t.id === TID && S ? S.name : t.name || t.id)}${t.status === 'finished' ? ' · finished' : ''}</option>`).join('');
+}
+const team = id => S.teams.find(t => t.id === id);
+const tname = id => id == null ? 'Bye' : (team(id)?.name ?? 'TBD');
+
+/* ---------- tournament logic (same rules as the main app) ---------- */
+const roundName = n => n === 2 ? 'Final' : n === 4 ? 'Semi-finals' : n === 8 ? 'Quarter-finals' : 'Round of ' + n;
+const shortRound = n => n === 2 ? 'Final' : n === 4 ? 'SF' : n === 8 ? 'QF' : 'R' + n;
+function winner(m){
+  if (m.home === undefined || m.away === undefined) return undefined;
+  if (m.home === null) return m.away; if (m.away === null) return m.home;
+  if (m.hs == null || m.as == null) return undefined;
+  if (m.hs !== m.as) return m.hs > m.as ? m.home : m.away;
+  if (m.ph != null && m.pa != null && m.ph !== m.pa) return m.ph > m.pa ? m.home : m.away;
+  if (m.toss != null) return m.toss;
+  return undefined;
+}
+function koRounds(){
+  const rounds = []; let cur = S.ko.first.map(m => ({...m}));
+  for (let r = 0; cur.length; r++){
+    cur.forEach((m, i) => { const res = (S.ko.results || {})[`${r}-${i}`] || {}; Object.assign(m, {r, i, ...res}); m.winner = winner(m); });
+    rounds.push(cur); if (cur.length === 1) break;
+    const nx = []; for (let i = 0; i < cur.length; i += 2) nx.push({home: cur[i].winner ?? undefined, away: cur[i + 1].winner ?? undefined});
+    cur = nx;
+  }
+  return rounds;
+}
+const koLab = (r, i) => r === 0 && S.ko.labels ? S.ko.labels[i] : i + 1;
+function allMatches(){
+  const byG = S.groups.map(g => S.matches.filter(m => m.group === g)), grp = [], max = Math.max(0, ...byG.map(x => x.length));
+  for (let i = 0; i < max; i++) byG.forEach(l => l[i] && grp.push(l[i]));
+  const out = grp.map(m => ({key: 'g' + m.id, stage: 'Group ' + m.group, group: m.group, home: m.home, away: m.away, hs: m.hs, as: m.as, toss: m.toss}));
+  if (S.ko && S.ko.first) koRounds().forEach(rnd => rnd.forEach(m => {
+    if (m.home === null || m.away === null) return;
+    const n = rnd.length * 2, prev = r => `Winner ${shortRound(n * 2)} ${koLab(m.r - 1, r)}`;
+    out.push({key: `k${m.r}-${m.i}`, stage: roundName(n), round: n, ko: true, home: m.home, away: m.away, hs: m.hs, as: m.as, ph: m.ph, pa: m.pa, toss: m.toss,
+      label: shortRound(n) + (rnd.length > 1 ? ' ' + koLab(m.r, m.i) : ''), phH: m.home === undefined ? prev(2 * m.i) : null, phA: m.away === undefined ? prev(2 * m.i + 1) : null});
+  }));
+  const ord = S.order || [];
+  if (ord.length){
+    const pos = k => { const i = ord.indexOf(k); return i < 0 ? 1e6 : i; };
+    const srt = l => l.map((m, i) => [m, i]).sort((a, b) => pos(a[0].key) - pos(b[0].key) || a[1] - b[1]).map(x => x[0]);
+    const s = srt(out.filter(m => !m.ko)).concat(srt(out.filter(m => m.ko))); out.splice(0, out.length, ...s);
+  }
+  const sc = S.sched || {days: 1, date: new Date().toISOString().slice(0, 10), time: '09:00', slot: 30};
+  const days = Math.max(1, sc.days || 1), perDay = Math.ceil(grp.length / days) || 1, slot = {};
+  out.forEach((m, i) => {
+    m.day = m.ko ? days : Math.min(days, Math.floor(i / perDay) + 1);
+    slot[m.day] = (slot[m.day] ?? -1) + 1;
+    const [hh, mm] = (sc.time || '09:00').split(':').map(Number), d = new Date(sc.date + 'T00:00:00');
+    d.setDate(d.getDate() + m.day - 1); d.setHours(hh, mm + slot[m.day] * (sc.slot || 30), 0, 0); m.when = d;
+    const c = (S.clocks || {})[m.key] || {};
+    m.live = ['RUN', 'PAUSE', 'HT'].includes(c.phase);
+    m.ready = m.home !== undefined && m.away !== undefined;
+    m.done = m.hs != null && m.as != null && !m.live;
+  });
+  out.forEach(m => { const o = (S.schedOv || {})[m.key]; if (o && o.when) m.when = new Date(o.when); });
+  out.sort((a, b) => a.when - b.when); out.forEach((m, i) => m.no = i + 1);
+  return out;
+}
+function standings(g){
+  const rows = {};
+  S.teams.filter(t => t.group === g).forEach(t => rows[t.id] = {id: t.id, P: 0, W: 0, D: 0, L: 0, GF: 0, GA: 0, Pts: 0});
+  S.matches.filter(m => m.group === g && m.hs != null && m.as != null).forEach(m => {
+    const h = rows[m.home], a = rows[m.away]; if (!h || !a) return;
+    h.P++; a.P++; h.GF += m.hs; h.GA += m.as; a.GF += m.as; a.GA += m.hs;
+    if (m.hs > m.as){ h.W++; a.L++; h.Pts += 3; } else if (m.hs < m.as){ a.W++; h.L++; a.Pts += 3; }
+    else if (m.toss === m.home){ h.W++; a.L++; h.Pts += 3; } else if (m.toss === m.away){ a.W++; h.L++; a.Pts += 3; }
+    else { h.D++; a.D++; h.Pts++; a.Pts++; }
+  });
+  const st = Object.values(rows).sort((x, y) => y.Pts - x.Pts || (y.GF - y.GA) - (x.GF - x.GA) || y.GF - x.GF || x.id - y.id);
+  const ov = (S.qualOv || {})[g];
+  if (!ov || !ov.length) return st;
+  return ov.map(id => st.find(r => r.id === id)).filter(Boolean).concat(st.filter(r => !ov.includes(r.id)));
+}
+function koPlan(byGroup){
+  const G = byGroup.length;
+  if (S.qualifiers !== 2 || G < 2 || G % 2 || (G & (G - 1))) return null;
+  const nat = [];
+  for (let k = 0; k < G; k += 2){ const X = byGroup[k], Y = byGroup[k + 1]; nat.push([X[0], Y[1]], [Y[0], X[1]]); }
+  if (nat.length === 1) return nat;
+  const ord = [...nat.keys()].filter(i => i % 2 === 0).concat([...nat.keys()].filter(i => i % 2 === 1));
+  return ord.map(i => nat[i]);
+}
+function podium(){
+  if (!S.ko || !S.ko.first) return {};
+  const kr = koRounds(), fin = kr.at(-1)[0], champ = fin.winner;
+  const runner = champ != null && fin.home != null && fin.away != null ? (champ === fin.home ? fin.away : fin.home) : undefined;
+  let third;
+  const sf = kr.find(r => r.length === 2), t3 = S.ko.third || {};
+  if (sf){
+    const tt = sf.map(m => m.winner == null || m.home == null || m.away == null ? undefined : (m.winner === m.home ? m.away : m.home));
+    if (tt[0] != null && tt[1] != null) third = winner({home: tt[0], away: tt[1], hs: 0, as: 0, ph: t3.ph, pa: t3.pa, toss: t3.toss});
+  }
+  return {champ, runner, third};
+}
+/* ---------- clock ---------- */
+const matchLen = () => S.matchLen || 40, halfLen = () => Math.max(1, Math.round(matchLen() / 2));
+const elapsedMs = c => !c || !c.phase || c.phase === 'HT' ? 0 : (c.acc || 0) + (c.phase === 'RUN' ? Date.now() - c.t : 0);
+function clockNow(c){
+  if (!c || !c.phase) return null;
+  if (c.phase === 'FT') return c.end || {min: matchLen(), plus: 0};
+  const H = halfLen(); if (c.phase === 'HT') return {min: H, plus: 0};
+  const base = (c.half || 1) === 2 ? H : 0, el = Math.floor(elapsedMs(c) / 60000) + 1;
+  return el > H ? {min: base + H, plus: el - H} : {min: base + el, plus: 0};
+}
+const fmtMin = e => e && e.min != null ? `${e.min}${e.plus ? '+' + e.plus : ''}'` : '';
+function clockTxt(key){
+  const c = (S.clocks || {})[key]; if (!c || !c.phase) return '';
+  if (c.phase === 'HT') return 'Half time'; if (c.phase === 'FT') return 'FT';
+  return fmtMin(clockNow(c)) + (c.phase === 'PAUSE' ? ' · paused' : '');
+}
+function tick(){ if (!S) return; document.querySelectorAll('[data-clock]').forEach(el => el.textContent = clockTxt(el.dataset.clock)); }
+
+/* ---------- small UI helpers ---------- */
+function crest(id, label){
+  const n = id != null && id !== undefined && team(id) ? team(id).name : null;
+  if (!n) return `<span class="crest ph">${label === 'Bye' ? '–' : '?'}</span>`;
+  let hu = 0; for (const ch of n) hu = (hu * 31 + ch.charCodeAt(0)) % 360;
+  const ini = n.split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase() || n.slice(0, 2).toUpperCase();
+  return `<span class="crest" style="background:linear-gradient(135deg,hsl(${hu} 70% 45%),hsl(${(hu + 40) % 360} 70% 35%))">${esc(ini)}</span>`;
+}
+const fmtTime = d => d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+const fmtDay = d => d.toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'});
+const fmtShort = d => d.toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short'});
+function side(m){
+  if (!m.done) return '';
+  if (m.hs !== m.as) return m.hs > m.as ? 'h' : 'a';
+  if (m.ph != null && m.pa != null && m.ph !== m.pa) return m.ph > m.pa ? 'h' : 'a';
+  if (m.toss != null) return m.toss === m.home ? 'h' : 'a';
+  return 'd';
+}
+function card(m){
+  const w = side(m), shot = m.hs != null && m.as != null;
+  const st = m.live ? `<span class="pill live"><span class="dot"></span>LIVE <b data-clock="${m.key}">${esc(clockTxt(m.key))}</b></span>`
+    : m.done ? '<span class="pill ft">FT</span>' : `<span class="pill">🕒 ${fmtTime(m.when)}</span>`;
+  const row = (id, ph, sc, pen, me) => {
+    const tbd = !m.ready || id === undefined;
+    return `<div class="trow ${tbd ? 'tbd' : w && w !== 'd' ? (w === me ? 'win' : 'lose') : ''}">${crest(tbd ? null : id)}<span class="nm">${esc(tbd ? (ph || 'TBD') : tname(id))}</span>
+      ${pen != null ? `<span class="pn">(${pen})</span>` : ''}<span class="sc">${shot ? sc : ''}</span></div>`;
+  };
+  const pens = m.ph != null && m.pa != null && m.hs === m.as;
+  const g = (S.goals || {})[m.key] || [], foot = [];
+  if (g.length) foot.push(`⚽ ${g.length} goal${g.length > 1 ? 's' : ''}`);
+  const cs = (S.cards || {})[m.key] || []; if (cs.length) foot.push(`🟨 ${cs.length} card${cs.length > 1 ? 's' : ''}`);
+  if (m.toss != null && m.hs === m.as) foot.push(`🪙 ${esc(tname(m.toss))} won by toss`);
+  return `<button class="mc ${m.live ? 'live' : ''}" onclick="openMatch('${m.key}')">
+    <div class="mtop"><span class="stg">${esc(m.label || m.stage)}</span><span>#${m.no}</span><span class="st">${st}</span></div>
+    ${row(m.home, m.phH, m.hs, pens ? m.ph : null, 'h')}${row(m.away, m.phA, m.as, pens ? m.pa : null, 'a')}
+    ${foot.length ? `<div class="mfoot">${foot.join('<span>·</span>')}</div>` : ''}</button>`;
+}
+
+/* ---------- views ---------- */
+const TABS = [['matches', 'Matches'], ['standings', 'Standings'], ['bracket', 'Tournament fixture'], ['teams', 'Teams'], ['stats', 'Stats']];
+function draw(){
+  $('tabs').innerHTML = TABS.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" onclick="tab='${k}'; draw(); scrollTo({top: 0, behavior: 'smooth'})">${l}</button>`).join('');
+  if (!S){ $('tName').textContent = 'Tournament'; $('view').innerHTML = '<div class="empty">This tournament has not been published yet.</div>'; return; }
+  document.title = S.name + ' – Schedule & Results';
+  const all = allMatches(), played = all.filter(m => m.done).length;
+  $('tName').textContent = S.name;
+  const d0 = all[0]?.when, d1 = all.at(-1)?.when;
+  $('tMeta').innerHTML = [d0 ? (d0.toDateString() === d1.toDateString() ? fmtShort(d0) : fmtShort(d0) + ' – ' + fmtShort(d1)) : '',
+    `${S.teams.length} teams`, `${S.groups.length} groups`, all.length ? `${played}/${all.length} played` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('');
+  $('tProg').style.width = all.length ? (played / all.length * 100) + '%' : '0';
+  const live = all.filter(m => m.live);
+  $('liveStrip').classList.toggle('hidden', !live.length);
+  $('liveWrap').innerHTML = live.map(m => `<button class="lchip" onclick="openMatch('${m.key}')"><span class="dot"></span><b>${esc(tname(m.home))}</b> ${m.hs ?? 0} – ${m.as ?? 0} <b>${esc(tname(m.away))}</b> <span data-clock="${m.key}">${esc(clockTxt(m.key))}</span></button>`).join('');
+  const ae = document.activeElement;
+  if (ae && ae.tagName === 'SELECT' && $('view').contains(ae)) return;
+  $('view').innerHTML = ({matches: vMatches, standings: vStandings, bracket: vPoster, teams: vTeams, stats: vStats}[tab])(all);
+  if (sheet) renderSheet();
+}
+function vMatches(all){
+  if (!all.length) return '<div class="empty">The fixtures have not been published yet.</div>';
+  const days = [...new Set(all.map(m => m.when.toDateString()))];
+  const multi = days.length > 1;
+  let list = all;
+  if (fDay !== 'all') list = list.filter(m => m.when.toDateString() === fDay);
+  if (fStat === 'live') list = list.filter(m => m.live);
+  if (fStat === 'up') list = list.filter(m => !m.live && !m.done);
+  if (fStat === 'res') list = list.filter(m => m.done);
+  if (fTeam) list = list.filter(m => String(m.home) === fTeam || String(m.away) === fTeam);
+  const nLive = all.filter(m => m.live).length;
+  const chip = (on, txt, js) => `<button class="chip ${on ? 'on' : ''}" onclick="${js}; draw()">${txt}</button>`;
+  let html = `<div class="filters">
+    ${multi ? `<div class="chips">${chip(fDay === 'all', 'All days', "fDay='all'")}${days.map((d, i) => chip(fDay === d, `Day ${i + 1} · ${fmtShort(new Date(d))}`, `fDay='${d}'`)).join('')}</div>` : ''}
+    <div class="frow"><div class="chips">${chip(fStat === 'all', 'All', "fStat='all'")}${chip(fStat === 'live', `Live${nLive ? `<b>${nLive}</b>` : ''}`, "fStat='live'")}${chip(fStat === 'up', 'Upcoming', "fStat='up'")}${chip(fStat === 'res', 'Results', "fStat='res'")}</div>
+      <select onchange="fTeam=this.value; this.blur(); draw()"><option value="">All teams</option>${S.teams.slice().sort((a, b) => a.name.localeCompare(b.name)).map(t => `<option value="${t.id}" ${String(t.id) === fTeam ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div></div>`;
+  if (!list.length) return html + '<div class="empty">No matches for this filter.</div>';
+  let cur = null, buf = [];
+  const flush = () => { if (buf.length) html += `<div class="grid">${buf.join('')}</div>`; buf = []; };
+  list.forEach(m => {
+    const dk = m.when.toDateString();
+    if (dk !== cur){ flush(); cur = dk; html += `<div class="dayh"><h2>${fmtDay(m.when)}</h2>${multi ? `<span>Day ${days.indexOf(dk) + 1}</span>` : ''}</div>`; }
+    buf.push(card(m));
+  });
+  flush(); return html;
+}
+function formOf(id){
+  return allMatches().filter(m => !m.ko && m.done && (m.home === id || m.away === id)).slice(-5).map(m => {
+    const s = side(m); return s === 'd' ? 'D' : (s === 'h') === (m.home === id) ? 'W' : 'L';
+  });
+}
+function vStandings(){
+  if (!S.groups.length) return '<div class="empty">Groups have not been set up yet.</div>';
+  const pd = podium(), pod = pd.champ != null ? podiumHtml(pd) : '';
+  return pod + `<div class="sgrid">${S.groups.map(g => {
+    const st = standings(g);
+    return `<div class="box"><h3>GROUP ${esc(g)}</h3><table><tr><th>#</th><th class="tm">Team</th><th>P</th><th class="hm">W</th><th class="hm">D</th><th class="hm">L</th><th>GD</th><th>Pts</th><th class="hm">Form</th></tr>
+      ${st.map((r, i) => `<tr class="${i < S.qualifiers ? 'q' : ''}"><td class="pos">${i + 1}</td><td class="tm" onclick="openTeam(${r.id})">${crest(r.id)}${esc(tname(r.id))}</td>
+        <td>${r.P}</td><td class="hm">${r.W}</td><td class="hm">${r.D}</td><td class="hm">${r.L}</td><td>${r.GF - r.GA > 0 ? '+' : ''}${r.GF - r.GA}</td><td class="pts">${r.Pts}</td>
+        <td class="hm"><span class="form">${formOf(r.id).map(f => `<i class="${f}">${f}</i>`).join('')}</span></td></tr>`).join('')}</table>
+      <div class="legend">Top ${S.qualifiers} go through to the knockout stage</div></div>`;
+  }).join('')}</div>`;
+}
+function podiumHtml(pd){
+  const b = (cls, m, l, id, note) => `<div class="pd ${cls}"><div class="m">${m}</div><div class="l">${l}</div><div class="n">${id != null ? esc(tname(id)) : `<span style="color:#9aa1b8">${note}</span>`}</div></div>`;
+  return `<div class="podium">${b('', '🥈', '1st Runner-up', pd.runner, 'TBD')}${b('g', '🏆', 'Champion', pd.champ, 'TBD')}${b('', '🥉', '2nd Runner-up', pd.third, '3rd place shoot-out')}</div><div style="height:18px"></div>`;
+}
+function vBracket(all){
+  let cols = [];
+  if (S.ko && S.ko.first){
+    const byKey = {}; all.forEach(m => byKey[m.key] = m);
+    cols = koRounds().map((rnd, r) => ({title: roundName(rnd.length * 2), items: rnd.map((m, i) => {
+      const mm = byKey[`k${r}-${i}`], tag = shortRound(rnd.length * 2) + (rnd.length > 1 ? ' ' + koLab(r, i) : '');
+      if (!mm) return `<div class="bm ph"><div class="tag">${tag}</div><div class="trow">${crest(m.home)}<span class="nm">${esc(m.home === null ? 'Bye' : tname(m.home))}</span></div><div class="trow">${crest(m.away)}<span class="nm">${esc(m.away === null ? 'Bye' : tname(m.away))}</span></div></div>`;
+      return card({...mm, label: tag}).replace('class="mc', 'class="mc bm');
+    })}));
+  } else {
+    let pairs = koPlan(S.groups.map(g => [`Group ${g} 1st`, `Group ${g} 2nd`]));
+    if (!pairs) return '<div class="empty">The knockout bracket appears here once the group stage is finished.</div>';
+    let n = pairs.length * 2;
+    while (pairs.length){
+      const sr = shortRound(n);
+      cols.push({title: roundName(n), items: pairs.map((p, i) => `<div class="bm ph"><div class="tag">${sr}${pairs.length > 1 ? ' ' + (i + 1) : ''}</div>
+        <div class="trow tbd">${crest(null)}<span class="nm">${esc(p[0])}</span></div><div class="trow tbd">${crest(null)}<span class="nm">${esc(p[1])}</span></div></div>`)});
+      if (pairs.length === 1) break;
+      const nx = []; for (let i = 0; i < pairs.length; i += 2) nx.push([`Winner ${sr} ${i + 1}`, `Winner ${sr} ${i + 2}`]);
+      pairs = nx; n /= 2;
+    }
+  }
+  const pd = podium();
+  return `<div class="bracket">${cols.map(c => `<div class="bcol"><h4>${c.title}</h4>${c.items.join('')}</div>`).join('')}</div>${pd.champ != null ? podiumHtml(pd) : ''}`;
+}
+/* ---------- tournament fixture graphic (same as main app) ---------- */
+function koPlanM(byGroup){ // byGroup[g] = [1st, 2nd]
+  const G = byGroup.length;
+  if (S.qualifiers !== 2 || G < 2 || G % 2 || (G & (G - 1))) return null;
+  const nat = [];
+  for (let k = 0; k < G; k += 2){
+    const X = byGroup[k], Y = byGroup[k + 1];
+    nat.push({home: X[0], away: Y[1]}, {home: Y[0], away: X[1]});
+  }
+  if (nat.length === 1) return {first: nat, labels: [1]};
+  const order = [...nat.keys()].filter(i => i % 2 === 0).concat([...nat.keys()].filter(i => i % 2 === 1));
+  return {first: order.map(i => nat[i]), labels: order.map((_, j) => j + 1)};
+}
+
+function bracketOrder(n){ let o = [0]; while (o.length < n){ const m = o.length * 2; o = o.flatMap(x => [x, m - 1 - x]); } return o; }
+const posLabel = i => ['Champion', 'Runner-up', '3rd place', '4th place'][i] || (i + 1) + 'th place';
+function bracketData(ms){
+  const byKey = {}; ms.forEach(m => byKey[m.key] = m);
+  const out = [];
+  if (S.ko){
+    const kr = koRounds(), lab = (r, i) => r === 0 && S.ko.labels ? S.ko.labels[i] : i + 1;
+    kr.forEach((rnd, r) => out.push(rnd.map((m, i) => {
+      const ph = side => `Winner ${shortRound(rnd.length * 4)} ${lab(r - 1, 2 * i + (side === 'h' ? 0 : 1))}`;
+      const L = (id, side) => id === undefined ? (r ? ph(side) : 'TBD') : id === null ? 'Bye' : tname(id);
+      return {tag: shortRound(rnd.length * 2) + (rnd.length > 1 ? ' ' + lab(r, i) : ''), h: L(m.home, 'h'), a: L(m.away, 'a'),
+        hs: m.hs, as: m.as, ph: m.ph, pa: m.pa, mm: byKey[`k${r}-${i}`],
+        win: m.winner != null && m.home != null && m.away != null ? (m.winner === m.home ? 'h' : 'a') : null};
+    })));
+    const w = kr.at(-1)[0].winner; out.champ = w != null ? tname(w) : null;
+    return out;
+  }
+  const plan = koPlanM(S.groups.map(g => [`Group ${g} 1st`, `Group ${g} 2nd`]));
+  let first, labs;
+  if (plan){ first = plan.first.map(m => [m.home, m.away]); labs = plan.labels; }
+  else {
+    const seeds = [];
+    for (let pos = 0; pos < S.qualifiers; pos++) S.groups.forEach(g => { if (S.teams.filter(t => t.group === g).length > pos) seeds.push(`Group ${g} ${posLabel(pos)}`); });
+    if (seeds.length < 2) return out;
+    let size = 2; while (size < seeds.length) size *= 2;
+    const pairs = []; for (let i = 0; i < size / 2; i++) pairs.push([seeds[i] ?? null, seeds[size - 1 - i] ?? null]);
+    first = bracketOrder(size / 2).map(i => pairs[i]); labs = first.map((_, i) => i + 1);
+  }
+  let cur = first.map(p => ({h: p[0] ?? 'Bye', a: p[1] ?? 'Bye'})), cl = labs, teams = cur.length * 2;
+  for (;;){
+    out.push(cur.map((m, i) => ({tag: shortRound(teams) + (cur.length > 1 ? ' ' + cl[i] : ''), h: m.h, a: m.a})));
+    if (cur.length === 1) break;
+    const nx = [];
+    for (let i = 0; i < cur.length; i += 2){
+      const w = j => cur[j].a === 'Bye' ? cur[j].h : cur[j].h === 'Bye' ? cur[j].a : `Winner ${shortRound(teams)} ${cl[j]}`;
+      nx.push({h: w(i), a: w(i + 1)});
+    }
+    cur = nx; cl = cur.map((_, i) => i + 1); teams /= 2;
+  }
+  out.champ = null; return out;
+}
+function drawPoster(){
+  const ms = allMatches(), W = 1600, M = 50, F = 'system-ui,Segoe UI,Arial,sans-serif';
+  const gw = (W - 2 * M - 40) / 2;
+  const cards = S.groups.map(g => { const list = ms.filter(m => !m.ko && m.stage === 'Group ' + g);
+    return {g, list, teams: S.teams.filter(t => t.group === g).map(t => t.name), h: 46 + 34 + 32 + list.length * 36 + 18}; });
+  const rowsH = []; for (let i = 0; i < cards.length; i += 2) rowsH.push(Math.max(cards[i].h, cards[i + 1] ? cards[i + 1].h : 0));
+  const groupsH = 80 + rowsH.reduce((a, b) => a + b + 26, 0);
+  const B = bracketData(ms), R = B.length, n0 = R ? B[0].length : 0;
+  const gap = 70, champW = 230, colW = Math.min(300, (W - 2 * M - R * gap - champW) / Math.max(1, R)), boxH = 88, unit = boxH + 30;
+  const koH = n0 ? 130 + n0 * unit : 0, H = 230 + groupsH + koH + 70;
+  const c = document.createElement('canvas'); c.width = W * 2; c.height = H * 2;
+  const x = c.getContext('2d'); x.scale(2, 2); x.textBaseline = 'middle';
+  const rr = (X, Y, w, hh, r) => { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + hh, r); x.arcTo(X + w, Y + hh, X, Y + hh, r); x.arcTo(X, Y + hh, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); };
+  const fit = (s, w) => { s = String(s ?? ''); if (x.measureText(s).width <= w) return s; while (s.length > 1 && x.measureText(s + '…').width > w) s = s.slice(0, -1); return s + '…'; };
+  const T = (s, X, Y, font, col, align = 'left', w = 9999) => { x.font = font; x.fillStyle = col; x.textAlign = align; x.fillText(fit(s, w), X, Y); };
+  const when = d => d.toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short'}) + ' ' + d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+  // background + header
+  x.fillStyle = '#f3f4fa'; x.fillRect(0, 0, W, H);
+  const gr = x.createLinearGradient(0, 0, W, 200); gr.addColorStop(0, '#13235b'); gr.addColorStop(.6, '#5b4bb7'); gr.addColorStop(1, '#0f766e');
+  x.fillStyle = gr; x.fillRect(0, 0, W, 200);
+  const dfmt = d => d.toLocaleDateString(undefined, {day: 'numeric', month: 'long', year: 'numeric'});
+  const range = ms.length ? (ms[0].when.toDateString() === ms.at(-1).when.toDateString() ? dfmt(ms[0].when) : dfmt(ms[0].when) + '  –  ' + dfmt(ms.at(-1).when)) : '';
+  T('⚽', W / 2, 46, '40px ' + F, '#fff', 'center');
+  T((S.name || 'Tournament').toUpperCase(), W / 2, 100, '800 50px ' + F, '#fff', 'center', W - 100);
+  T(range, W / 2, 146, '600 22px ' + F, '#e6e9ff', 'center');
+  T(`${S.teams.length} TEAMS  ·  ${S.groups.length} GROUPS  ·  ${ms.length} MATCHES`, W / 2, 178, '600 16px ' + F, '#c9d2f0', 'center');
+  const section = (title, Y) => { T(title, M, Y, '800 26px ' + F, '#13235b'); x.fillStyle = '#5b4bb7'; x.fillRect(M, Y + 22, 70, 5); };
+  // group stage tables
+  let Y = 250; section('GROUP STAGE', Y); Y += 60;
+  cards.forEach((cd, k) => {
+    const X = M + (k % 2) * (gw + 40), top = Y + rowsH.slice(0, Math.floor(k / 2)).reduce((a, b) => a + b + 26, 0);
+    x.save(); x.shadowColor = 'rgba(19,35,91,.10)'; x.shadowBlur = 16; x.shadowOffsetY = 4; rr(X, top, gw, cd.h, 16); x.fillStyle = '#fff'; x.fill(); x.restore();
+    x.save(); rr(X, top, gw, cd.h, 16); x.clip(); x.fillStyle = '#13235b'; x.fillRect(X, top, gw, 46); x.restore();
+    T('GROUP ' + cd.g, X + 20, top + 23, '800 20px ' + F, '#fff');
+    T(cd.teams.length + ' teams', X + gw - 20, top + 23, '600 14px ' + F, '#c9d2f0', 'right');
+    T(cd.teams.join('   ·   '), X + 20, top + 63, '600 15px ' + F, '#3b4675', 'left', gw - 40);
+    const hy = top + 46 + 34 + 16;
+    T('#', X + 30, hy, '700 12px ' + F, '#8a90ad', 'center'); T('KICK-OFF', X + 60, hy, '700 12px ' + F, '#8a90ad');
+    T('HOME', X + 420, hy, '700 12px ' + F, '#8a90ad', 'right'); T('SCORE', X + 465, hy, '700 12px ' + F, '#8a90ad', 'center'); T('AWAY', X + 510, hy, '700 12px ' + F, '#8a90ad');
+    cd.list.forEach((m, j) => {
+      const ry = top + 46 + 34 + 32 + j * 36;
+      if (j % 2 === 0){ x.fillStyle = '#f6f7fb'; x.fillRect(X + 10, ry, gw - 20, 36); }
+      const cy = ry + 18;
+      rr(X + 16, cy - 11, 30, 22, 6); x.fillStyle = '#5b4bb7'; x.fill();
+      T(m.no, X + 31, cy, '700 12px ' + F, '#fff', 'center');
+      T(when(m.when), X + 60, cy, '500 14px ' + F, '#5a6390', 'left', 140);
+      const played = m.hs != null && m.as != null, hw = played && m.hs > m.as, aw = played && m.as > m.hs;
+      T(tname(m.home), X + 420, cy, (hw ? '800 ' : '600 ') + '16px ' + F, hw ? '#1f7a45' : '#1b2343', 'right', 205);
+      rr(X + 435, cy - 13, 60, 26, 8); x.fillStyle = played ? '#13235b' : '#e8ebf5'; x.fill();
+      T(played ? `${m.hs} – ${m.as}` : 'vs', X + 465, cy, '700 14px ' + F, played ? '#fff' : '#5b4bb7', 'center');
+      T(tname(m.away), X + 510, cy, (aw ? '800 ' : '600 ') + '16px ' + F, aw ? '#1f7a45' : '#1b2343', 'left', gw - 530);
+    });
+  });
+  // knockout flow chart
+  if (n0){
+    Y = 230 + groupsH; section('KNOCKOUT STAGE', Y);
+    const top = Y + 70, colX = r => M + r * (colW + gap);
+    const yc = (r, i) => top + (Math.pow(2, r) * i + (Math.pow(2, r) - 1) / 2) * unit + boxH / 2;
+    B.forEach((rnd, r) => T(roundName(rnd.length * 2).toUpperCase(), colX(r) + colW / 2, top - 14, '800 14px ' + F, '#5b4bb7', 'center'));
+    x.strokeStyle = '#9aa3d6'; x.lineWidth = 2.5; x.lineJoin = 'round';
+    for (let r = 1; r < R; r++) B[r].forEach((_, i) => {
+      const x1 = colX(r - 1) + colW, mx = x1 + gap / 2, y1 = yc(r - 1, 2 * i), y2 = yc(r - 1, 2 * i + 1), yp = yc(r, i);
+      x.beginPath(); x.moveTo(x1, y1); x.lineTo(mx, y1); x.lineTo(mx, y2); x.lineTo(x1, y2); x.moveTo(mx, yp); x.lineTo(colX(r), yp); x.stroke();
+    });
+    const fx = colX(R - 1) + colW, fy = yc(R - 1, 0);
+    x.beginPath(); x.moveTo(fx, fy); x.lineTo(colX(R), fy); x.stroke();
+    B.forEach((rnd, r) => rnd.forEach((m, i) => {
+      const bx = colX(r), by = yc(r, i) - boxH / 2;
+      x.save(); x.shadowColor = 'rgba(19,35,91,.12)'; x.shadowBlur = 12; x.shadowOffsetY = 3; rr(bx, by, colW, boxH, 12); x.fillStyle = '#fff'; x.fill(); x.restore();
+      rr(bx, by, colW, boxH, 12); x.strokeStyle = r === R - 1 ? '#f5b301' : '#d6dbeb'; x.lineWidth = r === R - 1 ? 2.5 : 1.5; x.stroke();
+      const meta = m.mm ? `#${m.mm.no} · ${when(m.mm.when)}` : '';
+      T(m.tag, bx + 12, by + 15, '800 12px ' + F, '#5b4bb7'); T(meta, bx + colW - 12, by + 15, '500 11px ' + F, '#8a90ad', 'right', colW - 80);
+      const row = (name, sc, pen, won, yy) => {
+        if (won){ x.fillStyle = '#e3f6ea'; x.fillRect(bx + 6, yy - 13, colW - 12, 26); }
+        const ph = /^(Winner|Group|TBD|Bye)/.test(name) && !(S.ko && m.mm);
+        T(name, bx + 12, yy, (won ? '800 ' : ph ? 'italic 500 ' : '600 ') + '15px ' + F, won ? '#1f7a45' : ph ? '#6b7391' : '#1b2343', 'left', colW - 70);
+        if (sc != null) T(sc + (pen != null ? ` (${pen})` : ''), bx + colW - 12, yy, '800 15px ' + F, won ? '#1f7a45' : '#13235b', 'right');
+      };
+      const tied = m.hs != null && m.hs === m.as && m.ph != null;
+      row(m.h, m.hs, tied ? m.ph : null, m.win === 'h', by + 42); 
+      x.fillStyle = '#eef0f6'; x.fillRect(bx + 10, by + 57, colW - 20, 1);
+      row(m.a, m.as, tied ? m.pa : null, m.win === 'a', by + 72);
+    }));
+    const cx = colX(R), cw = Math.min(champW - 10, W - M - cx);
+    x.save(); x.shadowColor = 'rgba(245,179,1,.35)'; x.shadowBlur = 18; rr(cx, fy - 60, cw, 120, 16);
+    const cg = x.createLinearGradient(cx, fy - 60, cx + cw, fy + 60); cg.addColorStop(0, '#fbbf24'); cg.addColorStop(1, '#f97316'); x.fillStyle = cg; x.fill(); x.restore();
+    T('🏆', cx + cw / 2, fy - 28, '34px ' + F, '#fff', 'center');
+    T('CHAMPION', cx + cw / 2, fy + 6, '800 14px ' + F, '#4a2a00', 'center');
+    T(B.champ || '?', cx + cw / 2, fy + 32, '800 18px ' + F, '#1b1033', 'center', cw - 20);
+    const pd = podium();
+    T('🥈 ' + (pd.runner != null ? tname(pd.runner) : '1st Runner-up'), cx + 6, fy + 90, '700 15px ' + F, '#3b4675', 'left', cw);
+    T('🥉 ' + (pd.third != null ? tname(pd.third) : '2nd Runner-up (3rd place shoot-out)'), cx + 6, fy + 116, '700 15px ' + F, '#3b4675', 'left', cw);
+  }
+  T(`${S.name || ''}  ·  Fixture as of ${new Date().toLocaleString()}`, W / 2, H - 32, '500 14px ' + F, '#8a90ad', 'center');
+  return c;
+}
+
+const posterFile = () => (S.name || 'tournament').replace(/[^\w\- ]+/g, '').trim() + ' - fixture.png';
+const posterBlob = () => new Promise(r => drawPoster().toBlob(r, 'image/png'));
+async function downloadPoster(){
+  try { const b = await posterBlob(), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = posterFile(); a.click(); }
+  catch(e){ alert('Could not create the image: ' + e.message); }
+}
+async function sharePoster(){
+  const url = location.href;
+  try {
+    if (navigator.canShare){
+      const b = await posterBlob(), f = new File([b], posterFile(), {type: 'image/png'});
+      if (navigator.canShare({files: [f]})) return await navigator.share({files: [f], title: S.name, text: S.name + ' – tournament fixture: ' + url});
+    }
+    if (navigator.share) return await navigator.share({title: S.name, text: S.name + ' – tournament fixture', url});
+    await navigator.clipboard.writeText(url); alert('Link copied:\n' + url);
+  } catch(e){
+    if (e.name === 'AbortError') return;
+    try { await navigator.clipboard.writeText(url); alert('Link copied:\n' + url); } catch(_){ prompt('Copy this link:', url); }
+  }
+}
+function printPoster(){
+  try {
+    const src = drawPoster().toDataURL('image/png'), w = window.open('', '_blank');
+    if (!w) return alert('Please allow pop-ups to print.');
+    w.document.write(`<!doctype html><html><head><title>${esc(S.name)} – fixture</title><style>@page{margin:8mm}body{margin:0}img{width:100%}</style></head><body><img src="${src}"><script>setTimeout(function(){print()},400)<\/script></body></html>`);
+    w.document.close();
+  } catch(e){ alert(e.message); }
+}
+let posterSig = '', posterUrl = '';
+/* ---------- zoom viewer ---------- */
+let Z = {s: 1, fit: 1, x: 0, y: 0, w: 0, h: 0};
+function openZoom(){
+  if (!posterUrl) return;
+  const img = $('zImg'); $('zTitle').textContent = (S.name || 'Tournament') + ' – fixture';
+  img.onload = () => { Z.w = img.naturalWidth; Z.h = img.naturalHeight; zoomFit(); };
+  img.src = posterUrl; $('zoom').classList.remove('hidden'); document.body.style.overflow = 'hidden';
+}
+function closeZoom(){ $('zoom').classList.add('hidden'); document.body.style.overflow = sheet ? 'hidden' : ''; }
+function zApply(){
+  const a = $('zArea').getBoundingClientRect(), W = Z.w * Z.s, H = Z.h * Z.s;
+  Z.x = W <= a.width ? (a.width - W) / 2 : Math.min(0, Math.max(a.width - W, Z.x));
+  Z.y = H <= a.height ? (a.height - H) / 2 : Math.min(0, Math.max(a.height - H, Z.y));
+  $('zImg').style.transform = `translate(${Z.x}px,${Z.y}px) scale(${Z.s})`;
+  $('zPct').textContent = Math.round(Z.s / Z.fit * 100) + '%';
+}
+function zoomFit(){ const a = $('zArea').getBoundingClientRect(); Z.fit = Z.s = Math.min(a.width / Z.w, a.height / Z.h); Z.x = Z.y = 0; zApply(); }
+function zoomAt(f, cx, cy){
+  const a = $('zArea').getBoundingClientRect(); cx = cx ?? a.width / 2; cy = cy ?? a.height / 2;
+  const ns = Math.min(Z.fit * 8, Math.max(Z.fit, Z.s * f)), k = ns / Z.s;
+  Z.x = cx - (cx - Z.x) * k; Z.y = cy - (cy - Z.y) * k; Z.s = ns; zApply();
+}
+const zoomBy = f => zoomAt(f);
+(function(){
+  const area = () => $('zArea'), pts = new Map(); let last = null, pinch = null, tapT = 0;
+  document.addEventListener('DOMContentLoaded', () => {});
+  setTimeout(() => {
+    const el = area();
+    el.addEventListener('wheel', e => { e.preventDefault(); const r = el.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top); }, {passive: false});
+    el.addEventListener('pointerdown', e => {
+      el.setPointerCapture(e.pointerId); pts.set(e.pointerId, {x: e.clientX, y: e.clientY});
+      if (pts.size === 1){
+        last = {x: e.clientX, y: e.clientY};
+        const now = Date.now();
+        if (now - tapT < 300){ const r = el.getBoundingClientRect(); Z.s > Z.fit * 1.05 ? zoomFit() : zoomAt(2.5, e.clientX - r.left, e.clientY - r.top); tapT = 0; } else tapT = now;
+      }
+      if (pts.size === 2){ const [a, b] = [...pts.values()]; pinch = {d: Math.hypot(a.x - b.x, a.y - b.y), s: Z.s}; }
+    });
+    el.addEventListener('pointermove', e => {
+      if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, {x: e.clientX, y: e.clientY});
+      if (pts.size === 2 && pinch){
+        const [a, b] = [...pts.values()], r = el.getBoundingClientRect(), d = Math.hypot(a.x - b.x, a.y - b.y);
+        zoomAt((pinch.s * d / pinch.d) / Z.s, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top);
+      } else if (pts.size === 1 && last){ Z.x += e.clientX - last.x; Z.y += e.clientY - last.y; last = {x: e.clientX, y: e.clientY}; zApply(); }
+    });
+    const end = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) last = null; else { const v = [...pts.values()][0]; last = {x: v.x, y: v.y}; } };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+    addEventListener('resize', () => { if (!$('zoom').classList.contains('hidden')) zoomFit(); });
+  }, 0);
+})();
+function vPoster(all){
+  if (!S.groups.length) return '<div class="empty">The fixture has not been published yet.</div>';
+  const sig = JSON.stringify([S.name, S.teams, S.matches, S.ko, S.order, S.schedOv, S.sched, S.qualOv]);
+  if (sig !== posterSig){ try { posterUrl = drawPoster().toDataURL('image/png'); posterSig = sig; } catch(e){ console.warn(e); posterUrl = ''; } }
+  return `<div class="pact"><b>Tournament fixture</b><span class="mut2">Group matches in tables, knockout as a flow chart.</span>
+      <span class="pbtns"><button class="chip on" onclick="downloadPoster()">⬇️ Download image</button>
+      <button class="chip" onclick="sharePoster()">🔗 Share</button><button class="chip" onclick="printPoster()">🖨️ Print / PDF</button></span></div>
+    ${posterUrl ? `<div class="pthumb" onclick="openZoom()"><img class="posterImg" src="${posterUrl}" alt="Tournament fixture"><span class="ptap">🔍 Tap to open</span></div>` : '<div class="empty">Could not draw the fixture.</div>'}`;
+}
+function vFull(all){
+  if (!S.groups.length) return '<div class="empty">The fixture has not been published yet.</div>';
+  const gm = all.filter(m => !m.ko);
+  const groups = `<div class="ffgroups">${S.groups.map(g => `<div class="ffg"><div class="ffgh">GROUP ${esc(g)}</div>
+    ${S.teams.filter(t => t.group === g).map(t => `<button class="fft" onclick="openTeam(${t.id})">${crest(t.id)}<span>${esc(t.name)}</span></button>`).join('')}</div>`).join('')}</div>`;
+  let cur = null, rows = '';
+  gm.forEach(m => {
+    const dk = m.when.toDateString();
+    if (dk !== cur){ cur = dk; rows += `<tr class="ffday"><td colspan="6">${fmtDay(m.when)}</td></tr>`; }
+    const w = side(m), sc = m.hs != null && m.as != null;
+    rows += `<tr class="ffr" onclick="openMatch('${m.key}')"><td><span class="ffn">${m.no}</span></td><td class="fftime">${m.live ? `<span class="pill live"><span class="dot"></span><b data-clock="${m.key}">${esc(clockTxt(m.key))}</b></span>` : fmtTime(m.when)}</td>
+      <td class="ffgrp">${esc(m.group)}</td>
+      <td class="ffh ${w === 'h' ? 'w' : w === 'a' ? 'l' : ''}">${esc(tname(m.home))} ${crest(m.home)}</td>
+      <td class="ffs">${sc ? `${m.hs} – ${m.as}` : 'vs'}</td>
+      <td class="ffa ${w === 'a' ? 'w' : w === 'h' ? 'l' : ''}">${crest(m.away)} ${esc(tname(m.away))}</td></tr>`;
+  });
+  const pd = podium();
+  return `<div class="ffsec"><h2>Groups</h2>${groups}</div>
+    <div class="ffsec"><h2>Group stage</h2><div class="box"><table class="fftable">${rows || '<tr><td>No matches yet.</td></tr>'}</table></div></div>
+    <div class="ffsec"><h2>Knockout stage</h2>${vBracket(all).replace(podiumHtml(pd), '')}</div>
+    ${pd.champ != null ? `<div class="ffsec"><h2>Final standings</h2>${podiumHtml(pd)}</div>` : ''}
+    <p class="legend" style="text-align:center;border:0">Tap any match or team for details.</p>`;
+}
+function teamRow(id){ const g = team(id)?.group; return g ? standings(g).find(r => r.id === id) : null; }
+function vTeams(){
+  if (!S.teams.length) return '<div class="empty">No teams yet.</div>';
+  return `<div class="tgrid">${S.teams.slice().sort((a, b) => a.name.localeCompare(b.name)).map(t => { const r = teamRow(t.id) || {P: 0, W: 0, D: 0, L: 0, Pts: 0};
+    return `<button class="tc" onclick="openTeam(${t.id})">${crest(t.id)}<span><b>${esc(t.name)}</b><small>Group ${esc(t.group)} · ${r.Pts} pts · ${r.W}W ${r.D}D ${r.L}L</small></span></button>`; }).join('')}</div>`;
+}
+function vStats(){
+  const sc = {}, cd = {};
+  Object.values(S.goals || {}).flat().filter(g => g.player && g.type !== 'Own goal').forEach(g => { const k = g.player.toLowerCase() + '|' + g.team; (sc[k] = sc[k] || {p: g.player, t: g.team, n: 0}).n++; });
+  Object.values(S.cards || {}).flat().filter(c => c.player).forEach(c => { const k = c.player.toLowerCase() + '|' + c.team; const o = cd[k] = cd[k] || {p: c.player, t: c.team, y: 0, r: 0}; c.color === 'Red' ? o.r++ : o.y++; });
+  const top = Object.values(sc).sort((a, b) => b.n - a.n || a.p.localeCompare(b.p)).slice(0, 15);
+  const disc = Object.values(cd).sort((a, b) => b.r - a.r || b.y - a.y).slice(0, 15);
+  const goals = Object.values(S.goals || {}).flat().length, played = allMatches().filter(m => m.done).length;
+  return `<div class="sgrid">
+    <div class="box"><h3>⚽ TOP SCORERS</h3>${top.length ? `<ul class="list">${top.map((x, i) => `<li><span class="rk">${i + 1}</span>${crest(x.t)}<span><b>${esc(x.p)}</b><br><small style="color:var(--mut)">${esc(tname(x.t))}</small></span><span class="v">${x.n}</span></li>`).join('')}</ul>` : '<p class="legend">No goals yet.</p>'}</div>
+    <div class="box"><h3>🟨 DISCIPLINE</h3>${disc.length ? `<ul class="list">${disc.map((x, i) => `<li><span class="rk">${i + 1}</span>${crest(x.t)}<span><b>${esc(x.p)}</b><br><small style="color:var(--mut)">${esc(tname(x.t))}</small></span><span class="v">🟨 ${x.y} · 🟥 ${x.r}</span></li>`).join('')}</ul>` : '<p class="legend">No cards yet.</p>'}</div>
+    <div class="box"><h3>📊 TOURNAMENT</h3><ul class="list"><li>Matches played<span class="v">${played}</span></li><li>Goals<span class="v">${goals}</span></li><li>Goals per match<span class="v">${played ? (goals / played).toFixed(1) : '–'}</span></li></ul></div></div>`;
+}
+
+/* ---------- match & team sheets ---------- */
+function openMatch(k){ sheet = {type: 'm', key: k}; renderSheet(); $('sheet').classList.remove('hidden'); document.body.style.overflow = 'hidden'; }
+function openTeam(id){ sheet = {type: 't', id}; renderSheet(); $('sheet').classList.remove('hidden'); document.body.style.overflow = 'hidden'; }
+function closeSheet(){ sheet = null; $('sheet').classList.add('hidden'); document.body.style.overflow = ''; }
+document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!$('zoom').classList.contains('hidden')) closeZoom(); else closeSheet(); });
+function renderSheet(){
+  if (!sheet || !S) return;
+  if (sheet.type === 't') return teamSheet();
+  const m = allMatches().find(x => x.key === sheet.key); if (!m){ closeSheet(); return; }
+  const tn = (id, ph) => !m.ready || id === undefined ? (ph || 'TBD') : tname(id);
+  const status = m.live ? `<span class="pill live"><span class="dot"></span>LIVE <b data-clock="${m.key}">${esc(clockTxt(m.key))}</b></span>` : m.done ? 'Full time' : `${fmtDay(m.when)} · ${fmtTime(m.when)}`;
+  const ev = [];
+  ((S.goals || {})[m.key] || []).forEach(g => ev.push({...g, ic: '⚽', tx: g.type === 'Own goal' ? 'Own goal' : g.type === 'Penalty' ? 'Penalty' : ''}));
+  ((S.cards || {})[m.key] || []).forEach(c => ev.push({...c, ic: c.y2 ? '<span class="y2"></span>' : c.color === 'Red' ? '🟥' : '🟨', tx: c.y2 ? 'Second yellow' : ''}));
+  ev.sort((a, b) => (a.min ?? 999) - (b.min ?? 999) || (a.plus || 0) - (b.plus || 0));
+  const line = e => { const t = `${e.ic} <b>${esc(e.player || 'TBC')}</b>${e.tx ? ` <small style="color:var(--mut)">${e.tx}</small>` : ''}`;
+    return `<div class="ev"><div class="l">${e.team === m.home ? t : ''}</div><div class="mn">${fmtMin(e) || '–'}</div><div class="r">${e.team === m.away ? t : ''}</div></div>`; };
+  const sh = m.ko ? ((S.ko.results || {})[m.key.slice(1)] || {}).shoot : null;
+  const kick = (side, i) => { const k = (sh[side] || [])[i]; return !k || k.scored == null ? '' : `${k.scored ? '✅' : '❌'} ${esc(k.player || '')}`; };
+  const shootRows = sh ? Array.from({length: Math.max((sh.home || []).length, (sh.away || []).length)}, (_, i) => `<div class="ev"><div class="l">${kick('home', i)}</div><div class="mn">${i + 1}</div><div class="r">${kick('away', i)}</div></div>`).join('') : '';
+  $('sheetBody').innerHTML = `<div class="shead"><div class="stg">${esc(m.label || m.stage)} · Match ${m.no}</div>
+      <div class="sboard"><div class="t">${crest(m.ready ? m.home : null)}${esc(tn(m.home, m.phH))}</div>
+        <div class="big">${m.hs != null && m.as != null ? `${m.hs} – ${m.as}` : 'vs'}</div>
+        <div class="t">${crest(m.ready ? m.away : null)}${esc(tn(m.away, m.phA))}</div></div>
+      <div class="sstat">${status}</div>
+      ${m.ph != null && m.pa != null && m.hs === m.as ? `<div class="sstat">Penalties ${m.ph} – ${m.pa}</div>` : ''}
+      ${m.toss != null && m.hs === m.as ? `<div class="sstat">🪙 ${esc(tname(m.toss))} won by toss</div>` : ''}</div>
+    <div class="sbody"><div class="sec">Match events</div>
+      <div class="tl">${ev.length ? ev.map(line).join('') : '<div class="legend" style="border:0">No events yet.</div>'}</div>
+      ${shootRows ? `<div class="sec">Penalty shoot-out</div><div class="tl">${shootRows}</div>` : ''}
+      ${m.ready ? `<div class="sec">Teams</div><div class="tgrid">${[m.home, m.away].map(id => `<button class="tc" onclick="openTeam(${id})">${crest(id)}<span><b>${esc(tname(id))}</b><small>View team & squad</small></span></button>`).join('')}</div>` : ''}</div>`;
+}
+function teamSheet(){
+  const openNow = [...document.querySelectorAll('#sheetBody details.acc')].map(d => d.open);
+  const t = team(sheet.id); if (!t){ closeSheet(); return; }
+  const r = teamRow(t.id) || {P: 0, W: 0, D: 0, L: 0, GF: 0, GA: 0, Pts: 0};
+  const sq = (SQ.find(x => x.team === t.name && (x.tid === TID || (!x.tid && TID === 'main'))) || {}).players || [];
+  const ms = allMatches().filter(m => m.ready && (m.home === t.id || m.away === t.id));
+  $('sheetBody').innerHTML = `<div class="shead"><div class="stg">Group ${esc(t.group)}</div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:10px">${crest(t.id).replace('class="crest"', 'class="crest" style="width:64px;height:64px;font-size:1.2rem"')}<div style="font-size:1.5rem;font-weight:800">${esc(t.name)}</div></div>
+      <div class="sstat">P ${r.P} · W ${r.W} · D ${r.D} · L ${r.L} · Goals ${r.GF}:${r.GA} · <b>${r.Pts} pts</b></div></div>
+    <div class="sbody">
+      <details class="acc"><summary><span>📅 Matches</span><span class="cnt">${ms.length}</span></summary>
+        <div class="accb"><div class="grid">${ms.map(card).join('') || '<div class="empty">No matches yet.</div>'}</div></div></details>
+      <details class="acc"><summary><span>👥 Squad</span><span class="cnt">${sq.length}</span></summary>
+        <div class="accb">${sq.length ? `<div class="box"><ul class="list squad">${sq.map(p => { const mm = String(p).match(/^\s*(\d+)\s+(.*)$/); return `<li><span class="no">${mm ? mm[1] : ''}</span>${esc(mm ? mm[2] : p)}</li>`; }).join('')}</ul></div>` : '<p class="legend" style="border:0">Squad not published yet.</p>'}</div></details></div>`;
+  if (sheet && sheet.keep === sheet.id) document.querySelectorAll('#sheetBody details.acc').forEach((d, i) => d.open = !!openNow[i]);
+  sheet.keep = sheet.id;
+}
+init();
+</script>
+</body>
+</html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0b1530">
+<title>Schedule & Results</title>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<style>
+:root{--ink:#0b1530;--ink2:#1c2b5a;--bg:#f2f4f8;--card:#fff;--line:#e4e8f0;--mut:#6b7491;--acc:#6d28d9;--acc2:#0ea5e9;--live:#e11d48;--win:#0f9d58}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+button{font:inherit;cursor:pointer}
+.wrap{max-width:1120px;margin:0 auto;padding:0 16px}
+.hidden{display:none!important}
+/* hero */
+.hero{background:radial-gradient(900px 300px at 15% -20%,#4c1d95 0%,transparent 60%),radial-gradient(700px 300px at 100% 0%,#075985 0%,transparent 55%),var(--ink);color:#fff;padding:22px 0 26px}
+.hero .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.brand{font-weight:800;letter-spacing:.14em;font-size:.72rem;opacity:.8}
+.tsel select{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:6px 12px;font-size:.85rem;max-width:220px}
+.tsel option{color:#000}
+.hero h1{margin:14px 0 6px;font-size:clamp(1.6rem,4.5vw,2.6rem);line-height:1.1;letter-spacing:-.01em}
+.meta{display:flex;flex-wrap:wrap;gap:8px;opacity:.9;font-size:.85rem}
+.meta span{background:rgba(255,255,255,.1);border-radius:999px;padding:4px 10px}
+.prog{height:6px;background:rgba(255,255,255,.15);border-radius:99px;margin-top:14px;overflow:hidden;max-width:420px}
+.prog i{display:block;height:100%;background:linear-gradient(90deg,var(--acc2),#a78bfa)}
+/* tabs */
+.tabs{position:sticky;top:0;z-index:20;background:var(--ink2);box-shadow:0 2px 10px rgba(0,0,0,.15)}
+.tabs .wrap{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.tabs .wrap::-webkit-scrollbar{display:none}
+.tabs button{background:none;border:0;color:#c9d2f0;padding:14px 14px 12px;font-weight:700;font-size:.92rem;border-bottom:3px solid transparent;white-space:nowrap}
+.tabs button.on{color:#fff;border-bottom-color:var(--acc2)}
+/* live strip */
+.liveStrip{background:#fff;border-bottom:1px solid var(--line)}
+.liveStrip .wrap{display:flex;gap:10px;overflow-x:auto;padding:10px 16px}
+.lchip{flex:0 0 auto;display:flex;align-items:center;gap:8px;border:1px solid #fecdd3;background:#fff1f2;border-radius:12px;padding:8px 12px;font-size:.85rem}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--live);animation:pulse 1.2s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(225,29,72,.6)}70%{box-shadow:0 0 0 8px rgba(225,29,72,0)}100%{box-shadow:0 0 0 0 rgba(225,29,72,0)}}
+main{padding:18px 16px 60px}
+/* filters */
+.filters{display:flex;flex-direction:column;gap:10px;margin-bottom:16px}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:8px 14px;font-weight:600;font-size:.85rem}
+.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.chip b{font-weight:800;color:var(--live);margin-left:4px}
+.chip.on b{color:#fecdd3}
+.frow{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.frow select{border:1px solid var(--line);border-radius:999px;padding:8px 12px;background:#fff;font-weight:600;color:var(--ink)}
+/* day sections & match cards */
+.dayh{display:flex;align-items:baseline;gap:10px;margin:22px 0 10px}
+.dayh h2{margin:0;font-size:1.05rem}
+.dayh span{color:var(--mut);font-size:.85rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:12px}
+.mc{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;box-shadow:0 1px 2px rgba(11,21,48,.04);transition:transform .12s,box-shadow .12s}
+.mc:hover{transform:translateY(-1px);box-shadow:0 8px 20px rgba(11,21,48,.08)}
+.mc.live{border-color:#fda4af;box-shadow:0 0 0 2px #ffe4e6}
+.mtop{display:flex;align-items:center;gap:8px;font-size:.75rem;color:var(--mut);font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin-bottom:8px}
+.mtop .stg{color:var(--acc)}
+.mtop .st{margin-left:auto}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:3px 9px;background:#eef1f7;color:var(--ink);font-size:.75rem;text-transform:none;letter-spacing:0}
+.pill.live{background:var(--live);color:#fff}.pill.live .dot{background:#fff}
+.pill.ft{background:var(--ink);color:#fff}
+.trow{display:flex;align-items:center;gap:10px;padding:5px 0}
+.trow .nm{flex:1;font-weight:600;font-size:.98rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trow .sc{font-weight:800;font-size:1.15rem;min-width:28px;text-align:right}
+.trow .pn{font-size:.75rem;color:var(--mut);font-weight:700}
+.trow.win .nm,.trow.win .sc{color:var(--ink)}
+.trow.lose .nm,.trow.lose .sc{color:#9aa1b8;font-weight:500}
+.trow.tbd .nm{color:#9aa1b8;font-style:italic;font-weight:500}
+.crest{width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:.7rem;flex:0 0 auto;letter-spacing:.02em}
+.crest.ph{background:#e4e8f0!important;color:#9aa1b8}
+.mfoot{margin-top:6px;font-size:.78rem;color:var(--mut);border-top:1px dashed var(--line);padding-top:6px;display:flex;gap:10px;flex-wrap:wrap}
+.empty{background:#fff;border:1px dashed var(--line);border-radius:16px;padding:30px;text-align:center;color:var(--mut)}
+/* standings */
+.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:14px}
+.box{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.box h3{margin:0;padding:12px 16px;background:var(--ink);color:#fff;font-size:.95rem;letter-spacing:.06em}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+th{font-size:.72rem;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;font-weight:700;padding:8px 6px;text-align:center}
+td{padding:9px 6px;border-top:1px solid var(--line);text-align:center}
+td.tm,th.tm{text-align:left}
+td.tm{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}
+tr.q td:first-child{box-shadow:inset 3px 0 0 var(--acc2)}
+.pos{color:var(--mut);font-weight:700;width:28px}
+.pts{font-weight:800}
+.form{display:flex;gap:3px;justify-content:center}
+.form i{width:16px;height:16px;border-radius:4px;font-style:normal;font-size:.6rem;font-weight:800;color:#fff;display:inline-flex;align-items:center;justify-content:center}
+.form .W{background:var(--win)}.form .D{background:#9aa1b8}.form .L{background:var(--live)}
+.legend{font-size:.78rem;color:var(--mut);padding:10px 16px;border-top:1px solid var(--line)}
+/* bracket */
+.bracket{display:flex;gap:18px;overflow-x:auto;padding-bottom:10px}
+.bcol{min-width:240px;display:flex;flex-direction:column;justify-content:space-around;gap:14px}
+.bcol h4{margin:0 0 4px;text-align:center;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}
+.bm{background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 10px;text-align:left;width:100%}
+.bm .tag{font-size:.7rem;color:var(--mut);font-weight:700;margin-bottom:4px}
+.bm.ph{border-style:dashed;background:#fafbfe}
+.podium{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:10px;align-items:end;margin-top:18px}
+.pd{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px 10px;text-align:center}
+.pd.g{background:linear-gradient(160deg,#fde68a,#f59e0b);border:0;padding:24px 10px}
+.pd .m{font-size:2rem}.pd .l{font-size:.72rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#4b5270}
+.pd .n{font-weight:800;margin-top:4px}
+/* teams */
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.tc{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;text-align:left;display:flex;gap:12px;align-items:center}
+.tc .crest{width:44px;height:44px;font-size:.9rem}
+.tc b{display:block}.tc small{color:var(--mut)}
+/* stats */
+.list li{display:flex;align-items:center;gap:10px;padding:10px 16px;border-top:1px solid var(--line)}
+.list{list-style:none;margin:0;padding:0}
+.list .rk{width:22px;color:var(--mut);font-weight:800}
+.list .v{margin-left:auto;font-weight:800}
+/* sheet */
+#sheet{position:fixed;inset:0;z-index:50}
+.sheetBg{position:absolute;inset:0;background:rgba(11,21,48,.55)}
+.sheetBox{position:absolute;left:50%;bottom:0;transform:translateX(-50%);width:min(720px,100%);max-height:92vh;overflow:auto;background:var(--bg);border-radius:22px 22px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.25);animation:up .22s ease}
+@keyframes up{from{transform:translate(-50%,40px);opacity:.5}to{transform:translate(-50%,0);opacity:1}}
+.sheetBox .x{position:absolute;right:14px;top:12px;border:0;background:rgba(255,255,255,.2);color:#fff;width:34px;height:34px;border-radius:50%;font-size:1rem;z-index:2}
+.shead{background:var(--ink);color:#fff;padding:22px 18px 20px;border-radius:22px 22px 0 0;text-align:center}
+.shead .stg{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;opacity:.75}
+.sboard{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;margin-top:14px}
+.sboard .t{display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:700}
+.sboard .crest{width:54px;height:54px;font-size:1rem}
+.sboard .big{font-size:2.6rem;font-weight:800;letter-spacing:.02em}
+.sstat{margin-top:8px;font-size:.85rem;opacity:.9}
+.sbody{padding:16px}
+.tl{background:#fff;border:1px solid var(--line);border-radius:16px;padding:6px 0}
+.ev{display:grid;grid-template-columns:1fr 56px 1fr;align-items:center;padding:8px 12px;font-size:.9rem}
+.ev .mn{text-align:center;font-weight:800;color:var(--mut);font-size:.8rem}
+.ev .l{text-align:right}.ev .r{text-align:left}
+.sec{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);font-weight:800;margin:16px 4px 8px}
+.y2{display:inline-block;width:11px;height:15px;background:#e11d48;border-radius:2px;position:relative;vertical-align:-2px;box-shadow:inset 3px 0 0 #facc15}
+.squad li{padding:8px 16px}
+.squad .no{display:inline-block;min-width:30px;font-weight:800;color:var(--acc)}
+.ffsec{margin-bottom:26px}
+.ffsec h2{font-size:.85rem;letter-spacing:.12em;text-transform:uppercase;color:var(--acc);margin:0 0 10px;padding-bottom:6px;border-bottom:2px solid #ece9fb}
+.ffgroups{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.ffg{background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.ffgh{background:var(--ink);color:#fff;font-weight:800;letter-spacing:.12em;font-size:.8rem;text-align:center;padding:9px}
+.fft{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;border-top:1px solid var(--line);padding:9px 12px;font-weight:600;text-align:left;color:var(--ink)}
+.fft:first-of-type{border-top:0}
+.fft .crest{width:24px;height:24px;font-size:.6rem}
+.fftable td{padding:9px 6px}
+.ffday td{background:#f4f2fd;color:var(--ink);font-weight:800;text-align:left;font-size:.82rem;letter-spacing:.02em}
+.ffr{cursor:pointer}.ffr:hover td{background:#fafbfe}
+.ffn{display:inline-block;min-width:26px;padding:2px 6px;border-radius:6px;background:var(--acc);color:#fff;font-weight:800;font-size:.72rem}
+.fftime{color:var(--mut);font-size:.82rem;white-space:nowrap;width:70px}
+.ffgrp{width:28px;font-weight:800;color:var(--acc);font-size:.8rem}
+.ffh{text-align:right;font-weight:600}.ffa{text-align:left;font-weight:600}
+.ffh .crest,.ffa .crest{width:22px;height:22px;font-size:.55rem;vertical-align:middle}
+.ffh.w,.ffa.w{font-weight:800}.ffh.l,.ffa.l{color:#9aa1b8;font-weight:500}
+.ffs{font-weight:800;white-space:nowrap;width:64px;color:var(--ink)}
+.pact{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:14px}
+.mut2{color:var(--mut);font-size:.85rem}
+.pbtns{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.posterImg{width:100%;display:block;border-radius:16px;box-shadow:0 6px 24px rgba(11,21,48,.12);background:#fff}
+.pthumb{position:relative;cursor:zoom-in}
+.ptap{position:absolute;right:12px;bottom:12px;background:rgba(11,21,48,.8);color:#fff;font-weight:700;font-size:.82rem;padding:7px 12px;border-radius:999px}
+#zoom{position:fixed;inset:0;z-index:80;background:#0b1530;display:flex;flex-direction:column}
+.zbar{display:flex;align-items:center;gap:6px;padding:10px 12px;color:#fff;background:rgba(255,255,255,.06)}
+.zbar .zt{flex:1;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.zbar button{background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:10px;min-width:38px;height:38px;font-size:1.05rem;font-weight:700}
+.zbar .zx{background:#e11d48}
+#zPct{min-width:48px;text-align:center;font-size:.85rem;opacity:.85}
+.zarea{flex:1;position:relative;overflow:hidden;touch-action:none;cursor:grab}
+.zarea:active{cursor:grabbing}
+#zImg{position:absolute;left:0;top:0;transform-origin:0 0;user-select:none;-webkit-user-drag:none;max-width:none}
+.zhint{color:#9aa3c7;font-size:.75rem;text-align:center;padding:6px}
+.acc{background:#fff;border:1px solid var(--line);border-radius:14px;margin-bottom:10px;overflow:hidden}
+.acc summary{list-style:none;display:flex;align-items:center;gap:10px;padding:14px 16px;font-weight:800;cursor:pointer;user-select:none}
+.acc summary::-webkit-details-marker{display:none}
+.acc summary::after{content:'▸';margin-left:auto;color:var(--mut);transition:transform .15s}
+.acc[open] summary::after{transform:rotate(90deg)}
+.acc .cnt{background:#eef1f7;color:var(--ink);border-radius:999px;padding:2px 9px;font-size:.78rem}
+.accb{padding:0 12px 12px}
+.accb .box{border:0}
+@media (max-width:640px){
+  .pbtns{margin-left:0}
+  .ffgrp,.fftime{font-size:.72rem}
+  .ffh .crest,.ffa .crest{display:none}
+  .fftable td{padding:8px 4px;font-size:.82rem}
+
+  .grid,.sgrid{grid-template-columns:1fr}
+  .podium{grid-template-columns:1fr}.pd.g{order:-1}
+  th.hm,td.hm{display:none}
+}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+  <div class="top"><span class="brand">⚽ SCHEDULE &amp; RESULTS</span><span class="tsel hidden"><select id="tSel" onchange="pick(this.value)"></select></span></div>
+  <h1 id="tName">Loading…</h1>
+  <div class="meta" id="tMeta"></div>
+  <div class="prog"><i id="tProg" style="width:0"></i></div>
+</div></header>
+<nav class="tabs"><div class="wrap" id="tabs"></div></nav>
+<div class="liveStrip hidden" id="liveStrip"><div class="wrap" id="liveWrap"></div></div>
+<main class="wrap" id="view"><div class="empty">Loading…</div></main>
+<div id="zoom" class="hidden">
+  <div class="zbar"><span class="zt" id="zTitle">Tournament fixture</span>
+    <button onclick="zoomBy(1/1.4)" title="Zoom out">−</button><span id="zPct">100%</span><button onclick="zoomBy(1.4)" title="Zoom in">+</button>
+    <button onclick="zoomFit()" title="Fit to screen">⤢</button><button onclick="downloadPoster()" title="Download">⬇️</button><button class="zx" onclick="closeZoom()" title="Close">✕</button></div>
+  <div class="zarea" id="zArea"><img id="zImg" alt="Tournament fixture" draggable="false"></div>
+  <div class="zhint">Pinch or use + / − to zoom · drag to move · double-tap to zoom in/out</div>
+</div>
+<div id="sheet" class="hidden"><div class="sheetBg" onclick="closeSheet()"></div><div class="sheetBox"><button class="x" onclick="closeSheet()">✕</button><div id="sheetBody"></div></div></div>
+
+<script>
+/* Same Firebase project as the tournament app (read-only view, no sign-in needed) */
+const firebaseConfig = {
+  apiKey: "AIzaSyD9vpCPem7J9Ssn8IzaDDbxNIZ_a00eDCM",
+  authDomain: "kpfm-football.firebaseapp.com",
+  projectId: "kpfm-football",
+  appId: "1:892784450155:web:6f3e5e55b9dedb5f866f2e"
+};
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let db, S = null, TID = null, IDX = {}, SQ = [], unsub = null;
+let tab = 'matches', fDay = 'all', fStat = 'all', fTeam = '', sheet = null;
+
+/* ---------- data ---------- */
+function init(){
+  if (!window.firebase || firebaseConfig.apiKey.startsWith('PASTE')){ $('view').innerHTML = '<div class="empty">Firebase settings are missing.</div>'; return; }
+  firebase.initializeApp(firebaseConfig); db = firebase.firestore();
+  const want = new URLSearchParams(location.search).get('t');
+  db.doc('tournaments/_index').onSnapshot(s => { IDX = s.exists ? s.data() : {}; if (!TID) pick(want || IDX.current || 'main'); else fillSel(); }, () => { if (!TID) pick(want || 'main'); });
+  db.collection('squads').onSnapshot(s => { SQ = []; s.forEach(d => SQ.push(d.data())); draw(); }, () => {});
+  setInterval(tick, 1000);
+}
+function pick(id){
+  TID = id; fDay = 'all'; fStat = 'all'; fTeam = '';
+  if (unsub) unsub();
+  unsub = db.collection('tournaments').doc(id).onSnapshot(s => {
+    S = s.exists ? Object.assign({name: 'Tournament', groups: [], teams: [], matches: [], ko: null, goals: {}, cards: {}, clocks: {}, schedOv: {}, order: [], qualifiers: 2}, s.data()) : null;
+    fillSel(); draw();
+  }, e => { $('view').innerHTML = `<div class="empty">Could not load the tournament (${esc(e.message)}).</div>`; });
+}
+function fillSel(){
+  const list = (IDX.list || []).slice().sort((a, b) => (b.created || 0) - (a.created || 0));
+  const w = document.querySelector('.tsel'); w.classList.toggle('hidden', list.length < 2);
+  $('tSel').innerHTML = list.map(t => `<option value="${esc(t.id)}" ${t.id === TID ? 'selected' : ''}>${esc(t.id === TID && S ? S.name : t.name || t.id)}${t.status === 'finished' ? ' · finished' : ''}</option>`).join('');
+}
+const team = id => S.teams.find(t => t.id === id);
+const tname = id => id == null ? 'Bye' : (team(id)?.name ?? 'TBD');
+
+/* ---------- tournament logic (same rules as the main app) ---------- */
+const roundName = n => n === 2 ? 'Final' : n === 4 ? 'Semi-finals' : n === 8 ? 'Quarter-finals' : 'Round of ' + n;
+const shortRound = n => n === 2 ? 'Final' : n === 4 ? 'SF' : n === 8 ? 'QF' : 'R' + n;
+function winner(m){
+  if (m.home === undefined || m.away === undefined) return undefined;
+  if (m.home === null) return m.away; if (m.away === null) return m.home;
+  if (m.hs == null || m.as == null) return undefined;
+  if (m.hs !== m.as) return m.hs > m.as ? m.home : m.away;
+  if (m.ph != null && m.pa != null && m.ph !== m.pa) return m.ph > m.pa ? m.home : m.away;
+  if (m.toss != null) return m.toss;
+  return undefined;
+}
+function koRounds(){
+  const rounds = []; let cur = S.ko.first.map(m => ({...m}));
+  for (let r = 0; cur.length; r++){
+    cur.forEach((m, i) => { const res = (S.ko.results || {})[`${r}-${i}`] || {}; Object.assign(m, {r, i, ...res}); m.winner = winner(m); });
+    rounds.push(cur); if (cur.length === 1) break;
+    const nx = []; for (let i = 0; i < cur.length; i += 2) nx.push({home: cur[i].winner ?? undefined, away: cur[i + 1].winner ?? undefined});
+    cur = nx;
+  }
+  return rounds;
+}
+const koLab = (r, i) => r === 0 && S.ko.labels ? S.ko.labels[i] : i + 1;
+function allMatches(){
+  const byG = S.groups.map(g => S.matches.filter(m => m.group === g)), grp = [], max = Math.max(0, ...byG.map(x => x.length));
+  for (let i = 0; i < max; i++) byG.forEach(l => l[i] && grp.push(l[i]));
+  const out = grp.map(m => ({key: 'g' + m.id, stage: 'Group ' + m.group, group: m.group, home: m.home, away: m.away, hs: m.hs, as: m.as, toss: m.toss}));
+  if (S.ko && S.ko.first) koRounds().forEach(rnd => rnd.forEach(m => {
+    if (m.home === null || m.away === null) return;
+    const n = rnd.length * 2, prev = r => `Winner ${shortRound(n * 2)} ${koLab(m.r - 1, r)}`;
+    out.push({key: `k${m.r}-${m.i}`, stage: roundName(n), round: n, ko: true, home: m.home, away: m.away, hs: m.hs, as: m.as, ph: m.ph, pa: m.pa, toss: m.toss,
+      label: shortRound(n) + (rnd.length > 1 ? ' ' + koLab(m.r, m.i) : ''), phH: m.home === undefined ? prev(2 * m.i) : null, phA: m.away === undefined ? prev(2 * m.i + 1) : null});
+  }));
+  const ord = S.order || [];
+  if (ord.length){
+    const pos = k => { const i = ord.indexOf(k); return i < 0 ? 1e6 : i; };
+    const srt = l => l.map((m, i) => [m, i]).sort((a, b) => pos(a[0].key) - pos(b[0].key) || a[1] - b[1]).map(x => x[0]);
+    const s = srt(out.filter(m => !m.ko)).concat(srt(out.filter(m => m.ko))); out.splice(0, out.length, ...s);
+  }
+  const sc = S.sched || {days: 1, date: new Date().toISOString().slice(0, 10), time: '09:00', slot: 30};
+  const days = Math.max(1, sc.days || 1), perDay = Math.ceil(grp.length / days) || 1, slot = {};
+  out.forEach((m, i) => {
+    m.day = m.ko ? days : Math.min(days, Math.floor(i / perDay) + 1);
+    slot[m.day] = (slot[m.day] ?? -1) + 1;
+    const [hh, mm] = (sc.time || '09:00').split(':').map(Number), d = new Date(sc.date + 'T00:00:00');
+    d.setDate(d.getDate() + m.day - 1); d.setHours(hh, mm + slot[m.day] * (sc.slot || 30), 0, 0); m.when = d;
+    const c = (S.clocks || {})[m.key] || {};
+    m.live = ['RUN', 'PAUSE', 'HT'].includes(c.phase);
+    m.ready = m.home !== undefined && m.away !== undefined;
+    m.done = m.hs != null && m.as != null && !m.live;
+  });
+  out.forEach(m => { const o = (S.schedOv || {})[m.key]; if (o && o.when) m.when = new Date(o.when); });
+  out.sort((a, b) => a.when - b.when); out.forEach((m, i) => m.no = i + 1);
+  return out;
+}
+function standings(g){
+  const rows = {};
+  S.teams.filter(t => t.group === g).forEach(t => rows[t.id] = {id: t.id, P: 0, W: 0, D: 0, L: 0, GF: 0, GA: 0, Pts: 0});
+  S.matches.filter(m => m.group === g && m.hs != null && m.as != null).forEach(m => {
+    const h = rows[m.home], a = rows[m.away]; if (!h || !a) return;
+    h.P++; a.P++; h.GF += m.hs; h.GA += m.as; a.GF += m.as; a.GA += m.hs;
+    if (m.hs > m.as){ h.W++; a.L++; h.Pts += 3; } else if (m.hs < m.as){ a.W++; h.L++; a.Pts += 3; }
+    else if (m.toss === m.home){ h.W++; a.L++; h.Pts += 3; } else if (m.toss === m.away){ a.W++; h.L++; a.Pts += 3; }
+    else { h.D++; a.D++; h.Pts++; a.Pts++; }
+  });
+  const st = Object.values(rows).sort((x, y) => y.Pts - x.Pts || (y.GF - y.GA) - (x.GF - x.GA) || y.GF - x.GF || x.id - y.id);
+  const ov = (S.qualOv || {})[g];
+  if (!ov || !ov.length) return st;
+  return ov.map(id => st.find(r => r.id === id)).filter(Boolean).concat(st.filter(r => !ov.includes(r.id)));
+}
+function koPlan(byGroup){
+  const G = byGroup.length;
+  if (S.qualifiers !== 2 || G < 2 || G % 2 || (G & (G - 1))) return null;
+  const nat = [];
+  for (let k = 0; k < G; k += 2){ const X = byGroup[k], Y = byGroup[k + 1]; nat.push([X[0], Y[1]], [Y[0], X[1]]); }
+  if (nat.length === 1) return nat;
+  const ord = [...nat.keys()].filter(i => i % 2 === 0).concat([...nat.keys()].filter(i => i % 2 === 1));
+  return ord.map(i => nat[i]);
+}
+function podium(){
+  if (!S.ko || !S.ko.first) return {};
+  const kr = koRounds(), fin = kr.at(-1)[0], champ = fin.winner;
+  const runner = champ != null && fin.home != null && fin.away != null ? (champ === fin.home ? fin.away : fin.home) : undefined;
+  let third;
+  const sf = kr.find(r => r.length === 2), t3 = S.ko.third || {};
+  if (sf){
+    const tt = sf.map(m => m.winner == null || m.home == null || m.away == null ? undefined : (m.winner === m.home ? m.away : m.home));
+    if (tt[0] != null && tt[1] != null) third = winner({home: tt[0], away: tt[1], hs: 0, as: 0, ph: t3.ph, pa: t3.pa, toss: t3.toss});
+  }
+  return {champ, runner, third};
+}
+/* ---------- clock ---------- */
+const matchLen = () => S.matchLen || 40, halfLen = () => Math.max(1, Math.round(matchLen() / 2));
+const elapsedMs = c => !c || !c.phase || c.phase === 'HT' ? 0 : (c.acc || 0) + (c.phase === 'RUN' ? Date.now() - c.t : 0);
+function clockNow(c){
+  if (!c || !c.phase) return null;
+  if (c.phase === 'FT') return c.end || {min: matchLen(), plus: 0};
+  const H = halfLen(); if (c.phase === 'HT') return {min: H, plus: 0};
+  const base = (c.half || 1) === 2 ? H : 0, el = Math.floor(elapsedMs(c) / 60000) + 1;
+  return el > H ? {min: base + H, plus: el - H} : {min: base + el, plus: 0};
+}
+const fmtMin = e => e && e.min != null ? `${e.min}${e.plus ? '+' + e.plus : ''}'` : '';
+function clockTxt(key){
+  const c = (S.clocks || {})[key]; if (!c || !c.phase) return '';
+  if (c.phase === 'HT') return 'Half time'; if (c.phase === 'FT') return 'FT';
+  return fmtMin(clockNow(c)) + (c.phase === 'PAUSE' ? ' · paused' : '');
+}
+function tick(){ if (!S) return; document.querySelectorAll('[data-clock]').forEach(el => el.textContent = clockTxt(el.dataset.clock)); }
+
+/* ---------- small UI helpers ---------- */
+function crest(id, label){
+  const n = id != null && id !== undefined && team(id) ? team(id).name : null;
+  if (!n) return `<span class="crest ph">${label === 'Bye' ? '–' : '?'}</span>`;
+  let hu = 0; for (const ch of n) hu = (hu * 31 + ch.charCodeAt(0)) % 360;
+  const ini = n.split(/\s+/).filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase() || n.slice(0, 2).toUpperCase();
+  return `<span class="crest" style="background:linear-gradient(135deg,hsl(${hu} 70% 45%),hsl(${(hu + 40) % 360} 70% 35%))">${esc(ini)}</span>`;
+}
+const fmtTime = d => d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+const fmtDay = d => d.toLocaleDateString(undefined, {weekday: 'long', day: 'numeric', month: 'long'});
+const fmtShort = d => d.toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short'});
+function side(m){
+  if (!m.done) return '';
+  if (m.hs !== m.as) return m.hs > m.as ? 'h' : 'a';
+  if (m.ph != null && m.pa != null && m.ph !== m.pa) return m.ph > m.pa ? 'h' : 'a';
+  if (m.toss != null) return m.toss === m.home ? 'h' : 'a';
+  return 'd';
+}
+function card(m){
+  const w = side(m), shot = m.hs != null && m.as != null;
+  const st = m.live ? `<span class="pill live"><span class="dot"></span>LIVE <b data-clock="${m.key}">${esc(clockTxt(m.key))}</b></span>`
+    : m.done ? '<span class="pill ft">FT</span>' : `<span class="pill">🕒 ${fmtTime(m.when)}</span>`;
+  const row = (id, ph, sc, pen, me) => {
+    const tbd = !m.ready || id === undefined;
+    return `<div class="trow ${tbd ? 'tbd' : w && w !== 'd' ? (w === me ? 'win' : 'lose') : ''}">${crest(tbd ? null : id)}<span class="nm">${esc(tbd ? (ph || 'TBD') : tname(id))}</span>
+      ${pen != null ? `<span class="pn">(${pen})</span>` : ''}<span class="sc">${shot ? sc : ''}</span></div>`;
+  };
+  const pens = m.ph != null && m.pa != null && m.hs === m.as;
+  const g = (S.goals || {})[m.key] || [], foot = [];
+  if (g.length) foot.push(`⚽ ${g.length} goal${g.length > 1 ? 's' : ''}`);
+  const cs = (S.cards || {})[m.key] || []; if (cs.length) foot.push(`🟨 ${cs.length} card${cs.length > 1 ? 's' : ''}`);
+  if (m.toss != null && m.hs === m.as) foot.push(`🪙 ${esc(tname(m.toss))} won by toss`);
+  return `<button class="mc ${m.live ? 'live' : ''}" onclick="openMatch('${m.key}')">
+    <div class="mtop"><span class="stg">${esc(m.label || m.stage)}</span><span>#${m.no}</span><span class="st">${st}</span></div>
+    ${row(m.home, m.phH, m.hs, pens ? m.ph : null, 'h')}${row(m.away, m.phA, m.as, pens ? m.pa : null, 'a')}
+    ${foot.length ? `<div class="mfoot">${foot.join('<span>·</span>')}</div>` : ''}</button>`;
+}
+
+/* ---------- views ---------- */
+const TABS = [['matches', 'Matches'], ['standings', 'Standings'], ['bracket', 'Tournament fixture'], ['teams', 'Teams'], ['stats', 'Stats']];
+function draw(){
+  $('tabs').innerHTML = TABS.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" onclick="tab='${k}'; draw(); scrollTo({top: 0, behavior: 'smooth'})">${l}</button>`).join('');
+  if (!S){ $('tName').textContent = 'Tournament'; $('view').innerHTML = '<div class="empty">This tournament has not been published yet.</div>'; return; }
+  document.title = S.name + ' – Schedule & Results';
+  const all = allMatches(), played = all.filter(m => m.done).length;
+  $('tName').textContent = S.name;
+  const d0 = all[0]?.when, d1 = all.at(-1)?.when;
+  $('tMeta').innerHTML = [d0 ? (d0.toDateString() === d1.toDateString() ? fmtShort(d0) : fmtShort(d0) + ' – ' + fmtShort(d1)) : '',
+    `${S.teams.length} teams`, `${S.groups.length} groups`, all.length ? `${played}/${all.length} played` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('');
+  $('tProg').style.width = all.length ? (played / all.length * 100) + '%' : '0';
+  const live = all.filter(m => m.live);
+  $('liveStrip').classList.toggle('hidden', !live.length);
+  $('liveWrap').innerHTML = live.map(m => `<button class="lchip" onclick="openMatch('${m.key}')"><span class="dot"></span><b>${esc(tname(m.home))}</b> ${m.hs ?? 0} – ${m.as ?? 0} <b>${esc(tname(m.away))}</b> <span data-clock="${m.key}">${esc(clockTxt(m.key))}</span></button>`).join('');
+  const ae = document.activeElement;
+  if (ae && ae.tagName === 'SELECT' && $('view').contains(ae)) return;
+  $('view').innerHTML = ({matches: vMatches, standings: vStandings, bracket: vPoster, teams: vTeams, stats: vStats}[tab])(all);
+  if (sheet) renderSheet();
+}
+function vMatches(all){
+  if (!all.length) return '<div class="empty">The fixtures have not been published yet.</div>';
+  const days = [...new Set(all.map(m => m.when.toDateString()))];
+  const multi = days.length > 1;
+  let list = all;
+  if (fDay !== 'all') list = list.filter(m => m.when.toDateString() === fDay);
+  if (fStat === 'live') list = list.filter(m => m.live);
+  if (fStat === 'up') list = list.filter(m => !m.live && !m.done);
+  if (fStat === 'res') list = list.filter(m => m.done);
+  if (fTeam) list = list.filter(m => String(m.home) === fTeam || String(m.away) === fTeam);
+  const nLive = all.filter(m => m.live).length;
+  const chip = (on, txt, js) => `<button class="chip ${on ? 'on' : ''}" onclick="${js}; draw()">${txt}</button>`;
+  let html = `<div class="filters">
+    ${multi ? `<div class="chips">${chip(fDay === 'all', 'All days', "fDay='all'")}${days.map((d, i) => chip(fDay === d, `Day ${i + 1} · ${fmtShort(new Date(d))}`, `fDay='${d}'`)).join('')}</div>` : ''}
+    <div class="frow"><div class="chips">${chip(fStat === 'all', 'All', "fStat='all'")}${chip(fStat === 'live', `Live${nLive ? `<b>${nLive}</b>` : ''}`, "fStat='live'")}${chip(fStat === 'up', 'Upcoming', "fStat='up'")}${chip(fStat === 'res', 'Results', "fStat='res'")}</div>
+      <select onchange="fTeam=this.value; this.blur(); draw()"><option value="">All teams</option>${S.teams.slice().sort((a, b) => a.name.localeCompare(b.name)).map(t => `<option value="${t.id}" ${String(t.id) === fTeam ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></div></div>`;
+  if (!list.length) return html + '<div class="empty">No matches for this filter.</div>';
+  let cur = null, buf = [];
+  const flush = () => { if (buf.length) html += `<div class="grid">${buf.join('')}</div>`; buf = []; };
+  list.forEach(m => {
+    const dk = m.when.toDateString();
+    if (dk !== cur){ flush(); cur = dk; html += `<div class="dayh"><h2>${fmtDay(m.when)}</h2>${multi ? `<span>Day ${days.indexOf(dk) + 1}</span>` : ''}</div>`; }
+    buf.push(card(m));
+  });
+  flush(); return html;
+}
+function formOf(id){
+  return allMatches().filter(m => !m.ko && m.done && (m.home === id || m.away === id)).slice(-5).map(m => {
+    const s = side(m); return s === 'd' ? 'D' : (s === 'h') === (m.home === id) ? 'W' : 'L';
+  });
+}
+function vStandings(){
+  if (!S.groups.length) return '<div class="empty">Groups have not been set up yet.</div>';
+  const pd = podium(), pod = pd.champ != null ? podiumHtml(pd) : '';
+  return pod + `<div class="sgrid">${S.groups.map(g => {
+    const st = standings(g);
+    return `<div class="box"><h3>GROUP ${esc(g)}</h3><table><tr><th>#</th><th class="tm">Team</th><th>P</th><th class="hm">W</th><th class="hm">D</th><th class="hm">L</th><th>GD</th><th>Pts</th><th class="hm">Form</th></tr>
+      ${st.map((r, i) => `<tr class="${i < S.qualifiers ? 'q' : ''}"><td class="pos">${i + 1}</td><td class="tm" onclick="openTeam(${r.id})">${crest(r.id)}${esc(tname(r.id))}</td>
+        <td>${r.P}</td><td class="hm">${r.W}</td><td class="hm">${r.D}</td><td class="hm">${r.L}</td><td>${r.GF - r.GA > 0 ? '+' : ''}${r.GF - r.GA}</td><td class="pts">${r.Pts}</td>
+        <td class="hm"><span class="form">${formOf(r.id).map(f => `<i class="${f}">${f}</i>`).join('')}</span></td></tr>`).join('')}</table>
+      <div class="legend">Top ${S.qualifiers} go through to the knockout stage</div></div>`;
+  }).join('')}</div>`;
+}
+function podiumHtml(pd){
+  const b = (cls, m, l, id, note) => `<div class="pd ${cls}"><div class="m">${m}</div><div class="l">${l}</div><div class="n">${id != null ? esc(tname(id)) : `<span style="color:#9aa1b8">${note}</span>`}</div></div>`;
+  return `<div class="podium">${b('', '🥈', '1st Runner-up', pd.runner, 'TBD')}${b('g', '🏆', 'Champion', pd.champ, 'TBD')}${b('', '🥉', '2nd Runner-up', pd.third, '3rd place shoot-out')}</div><div style="height:18px"></div>`;
+}
+function vBracket(all){
+  let cols = [];
+  if (S.ko && S.ko.first){
+    const byKey = {}; all.forEach(m => byKey[m.key] = m);
+    cols = koRounds().map((rnd, r) => ({title: roundName(rnd.length * 2), items: rnd.map((m, i) => {
+      const mm = byKey[`k${r}-${i}`], tag = shortRound(rnd.length * 2) + (rnd.length > 1 ? ' ' + koLab(r, i) : '');
+      if (!mm) return `<div class="bm ph"><div class="tag">${tag}</div><div class="trow">${crest(m.home)}<span class="nm">${esc(m.home === null ? 'Bye' : tname(m.home))}</span></div><div class="trow">${crest(m.away)}<span class="nm">${esc(m.away === null ? 'Bye' : tname(m.away))}</span></div></div>`;
+      return card({...mm, label: tag}).replace('class="mc', 'class="mc bm');
+    })}));
+  } else {
+    let pairs = koPlan(S.groups.map(g => [`Group ${g} 1st`, `Group ${g} 2nd`]));
+    if (!pairs) return '<div class="empty">The knockout bracket appears here once the group stage is finished.</div>';
+    let n = pairs.length * 2;
+    while (pairs.length){
+      const sr = shortRound(n);
+      cols.push({title: roundName(n), items: pairs.map((p, i) => `<div class="bm ph"><div class="tag">${sr}${pairs.length > 1 ? ' ' + (i + 1) : ''}</div>
+        <div class="trow tbd">${crest(null)}<span class="nm">${esc(p[0])}</span></div><div class="trow tbd">${crest(null)}<span class="nm">${esc(p[1])}</span></div></div>`)});
+      if (pairs.length === 1) break;
+      const nx = []; for (let i = 0; i < pairs.length; i += 2) nx.push([`Winner ${sr} ${i + 1}`, `Winner ${sr} ${i + 2}`]);
+      pairs = nx; n /= 2;
+    }
+  }
+  const pd = podium();
+  return `<div class="bracket">${cols.map(c => `<div class="bcol"><h4>${c.title}</h4>${c.items.join('')}</div>`).join('')}</div>${pd.champ != null ? podiumHtml(pd) : ''}`;
+}
+/* ---------- tournament fixture graphic (same as main app) ---------- */
+function koPlanM(byGroup){ // byGroup[g] = [1st, 2nd]
+  const G = byGroup.length;
+  if (S.qualifiers !== 2 || G < 2 || G % 2 || (G & (G - 1))) return null;
+  const nat = [];
+  for (let k = 0; k < G; k += 2){
+    const X = byGroup[k], Y = byGroup[k + 1];
+    nat.push({home: X[0], away: Y[1]}, {home: Y[0], away: X[1]});
+  }
+  if (nat.length === 1) return {first: nat, labels: [1]};
+  const order = [...nat.keys()].filter(i => i % 2 === 0).concat([...nat.keys()].filter(i => i % 2 === 1));
+  return {first: order.map(i => nat[i]), labels: order.map((_, j) => j + 1)};
+}
+
+function bracketOrder(n){ let o = [0]; while (o.length < n){ const m = o.length * 2; o = o.flatMap(x => [x, m - 1 - x]); } return o; }
+const posLabel = i => ['Champion', 'Runner-up', '3rd place', '4th place'][i] || (i + 1) + 'th place';
+function bracketData(ms){
+  const byKey = {}; ms.forEach(m => byKey[m.key] = m);
+  const out = [];
+  if (S.ko){
+    const kr = koRounds(), lab = (r, i) => r === 0 && S.ko.labels ? S.ko.labels[i] : i + 1;
+    kr.forEach((rnd, r) => out.push(rnd.map((m, i) => {
+      const ph = side => `Winner ${shortRound(rnd.length * 4)} ${lab(r - 1, 2 * i + (side === 'h' ? 0 : 1))}`;
+      const L = (id, side) => id === undefined ? (r ? ph(side) : 'TBD') : id === null ? 'Bye' : tname(id);
+      return {tag: shortRound(rnd.length * 2) + (rnd.length > 1 ? ' ' + lab(r, i) : ''), h: L(m.home, 'h'), a: L(m.away, 'a'),
+        hs: m.hs, as: m.as, ph: m.ph, pa: m.pa, mm: byKey[`k${r}-${i}`],
+        win: m.winner != null && m.home != null && m.away != null ? (m.winner === m.home ? 'h' : 'a') : null};
+    })));
+    const w = kr.at(-1)[0].winner; out.champ = w != null ? tname(w) : null;
+    return out;
+  }
+  const plan = koPlanM(S.groups.map(g => [`Group ${g} 1st`, `Group ${g} 2nd`]));
+  let first, labs;
+  if (plan){ first = plan.first.map(m => [m.home, m.away]); labs = plan.labels; }
+  else {
+    const seeds = [];
+    for (let pos = 0; pos < S.qualifiers; pos++) S.groups.forEach(g => { if (S.teams.filter(t => t.group === g).length > pos) seeds.push(`Group ${g} ${posLabel(pos)}`); });
+    if (seeds.length < 2) return out;
+    let size = 2; while (size < seeds.length) size *= 2;
+    const pairs = []; for (let i = 0; i < size / 2; i++) pairs.push([seeds[i] ?? null, seeds[size - 1 - i] ?? null]);
+    first = bracketOrder(size / 2).map(i => pairs[i]); labs = first.map((_, i) => i + 1);
+  }
+  let cur = first.map(p => ({h: p[0] ?? 'Bye', a: p[1] ?? 'Bye'})), cl = labs, teams = cur.length * 2;
+  for (;;){
+    out.push(cur.map((m, i) => ({tag: shortRound(teams) + (cur.length > 1 ? ' ' + cl[i] : ''), h: m.h, a: m.a})));
+    if (cur.length === 1) break;
+    const nx = [];
+    for (let i = 0; i < cur.length; i += 2){
+      const w = j => cur[j].a === 'Bye' ? cur[j].h : cur[j].h === 'Bye' ? cur[j].a : `Winner ${shortRound(teams)} ${cl[j]}`;
+      nx.push({h: w(i), a: w(i + 1)});
+    }
+    cur = nx; cl = cur.map((_, i) => i + 1); teams /= 2;
+  }
+  out.champ = null; return out;
+}
+function drawPoster(){
+  const ms = allMatches(), W = 1600, M = 50, F = 'system-ui,Segoe UI,Arial,sans-serif';
+  const gw = (W - 2 * M - 40) / 2;
+  const cards = S.groups.map(g => { const list = ms.filter(m => !m.ko && m.stage === 'Group ' + g);
+    return {g, list, teams: S.teams.filter(t => t.group === g).map(t => t.name), h: 46 + 34 + 32 + list.length * 36 + 18}; });
+  const rowsH = []; for (let i = 0; i < cards.length; i += 2) rowsH.push(Math.max(cards[i].h, cards[i + 1] ? cards[i + 1].h : 0));
+  const groupsH = 80 + rowsH.reduce((a, b) => a + b + 26, 0);
+  const B = bracketData(ms), R = B.length, n0 = R ? B[0].length : 0;
+  const gap = 70, champW = 230, colW = Math.min(300, (W - 2 * M - R * gap - champW) / Math.max(1, R)), boxH = 88, unit = boxH + 30;
+  const koH = n0 ? 130 + n0 * unit : 0, H = 230 + groupsH + koH + 70;
+  const c = document.createElement('canvas'); c.width = W * 2; c.height = H * 2;
+  const x = c.getContext('2d'); x.scale(2, 2); x.textBaseline = 'middle';
+  const rr = (X, Y, w, hh, r) => { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + hh, r); x.arcTo(X + w, Y + hh, X, Y + hh, r); x.arcTo(X, Y + hh, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); };
+  const fit = (s, w) => { s = String(s ?? ''); if (x.measureText(s).width <= w) return s; while (s.length > 1 && x.measureText(s + '…').width > w) s = s.slice(0, -1); return s + '…'; };
+  const T = (s, X, Y, font, col, align = 'left', w = 9999) => { x.font = font; x.fillStyle = col; x.textAlign = align; x.fillText(fit(s, w), X, Y); };
+  const when = d => d.toLocaleDateString(undefined, {weekday: 'short', day: 'numeric', month: 'short'}) + ' ' + d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+  // background + header
+  x.fillStyle = '#f3f4fa'; x.fillRect(0, 0, W, H);
+  const gr = x.createLinearGradient(0, 0, W, 200); gr.addColorStop(0, '#13235b'); gr.addColorStop(.6, '#5b4bb7'); gr.addColorStop(1, '#0f766e');
+  x.fillStyle = gr; x.fillRect(0, 0, W, 200);
+  const dfmt = d => d.toLocaleDateString(undefined, {day: 'numeric', month: 'long', year: 'numeric'});
+  const range = ms.length ? (ms[0].when.toDateString() === ms.at(-1).when.toDateString() ? dfmt(ms[0].when) : dfmt(ms[0].when) + '  –  ' + dfmt(ms.at(-1).when)) : '';
+  T('⚽', W / 2, 46, '40px ' + F, '#fff', 'center');
+  T((S.name || 'Tournament').toUpperCase(), W / 2, 100, '800 50px ' + F, '#fff', 'center', W - 100);
+  T(range, W / 2, 146, '600 22px ' + F, '#e6e9ff', 'center');
+  T(`${S.teams.length} TEAMS  ·  ${S.groups.length} GROUPS  ·  ${ms.length} MATCHES`, W / 2, 178, '600 16px ' + F, '#c9d2f0', 'center');
+  const section = (title, Y) => { T(title, M, Y, '800 26px ' + F, '#13235b'); x.fillStyle = '#5b4bb7'; x.fillRect(M, Y + 22, 70, 5); };
+  // group stage tables
+  let Y = 250; section('GROUP STAGE', Y); Y += 60;
+  cards.forEach((cd, k) => {
+    const X = M + (k % 2) * (gw + 40), top = Y + rowsH.slice(0, Math.floor(k / 2)).reduce((a, b) => a + b + 26, 0);
+    x.save(); x.shadowColor = 'rgba(19,35,91,.10)'; x.shadowBlur = 16; x.shadowOffsetY = 4; rr(X, top, gw, cd.h, 16); x.fillStyle = '#fff'; x.fill(); x.restore();
+    x.save(); rr(X, top, gw, cd.h, 16); x.clip(); x.fillStyle = '#13235b'; x.fillRect(X, top, gw, 46); x.restore();
+    T('GROUP ' + cd.g, X + 20, top + 23, '800 20px ' + F, '#fff');
+    T(cd.teams.length + ' teams', X + gw - 20, top + 23, '600 14px ' + F, '#c9d2f0', 'right');
+    T(cd.teams.join('   ·   '), X + 20, top + 63, '600 15px ' + F, '#3b4675', 'left', gw - 40);
+    const hy = top + 46 + 34 + 16;
+    T('#', X + 30, hy, '700 12px ' + F, '#8a90ad', 'center'); T('KICK-OFF', X + 60, hy, '700 12px ' + F, '#8a90ad');
+    T('HOME', X + 420, hy, '700 12px ' + F, '#8a90ad', 'right'); T('SCORE', X + 465, hy, '700 12px ' + F, '#8a90ad', 'center'); T('AWAY', X + 510, hy, '700 12px ' + F, '#8a90ad');
+    cd.list.forEach((m, j) => {
+      const ry = top + 46 + 34 + 32 + j * 36;
+      if (j % 2 === 0){ x.fillStyle = '#f6f7fb'; x.fillRect(X + 10, ry, gw - 20, 36); }
+      const cy = ry + 18;
+      rr(X + 16, cy - 11, 30, 22, 6); x.fillStyle = '#5b4bb7'; x.fill();
+      T(m.no, X + 31, cy, '700 12px ' + F, '#fff', 'center');
+      T(when(m.when), X + 60, cy, '500 14px ' + F, '#5a6390', 'left', 140);
+      const played = m.hs != null && m.as != null, hw = played && m.hs > m.as, aw = played && m.as > m.hs;
+      T(tname(m.home), X + 420, cy, (hw ? '800 ' : '600 ') + '16px ' + F, hw ? '#1f7a45' : '#1b2343', 'right', 205);
+      rr(X + 435, cy - 13, 60, 26, 8); x.fillStyle = played ? '#13235b' : '#e8ebf5'; x.fill();
+      T(played ? `${m.hs} – ${m.as}` : 'vs', X + 465, cy, '700 14px ' + F, played ? '#fff' : '#5b4bb7', 'center');
+      T(tname(m.away), X + 510, cy, (aw ? '800 ' : '600 ') + '16px ' + F, aw ? '#1f7a45' : '#1b2343', 'left', gw - 530);
+    });
+  });
+  // knockout flow chart
+  if (n0){
+    Y = 230 + groupsH; section('KNOCKOUT STAGE', Y);
+    const top = Y + 70, colX = r => M + r * (colW + gap);
+    const yc = (r, i) => top + (Math.pow(2, r) * i + (Math.pow(2, r) - 1) / 2) * unit + boxH / 2;
+    B.forEach((rnd, r) => T(roundName(rnd.length * 2).toUpperCase(), colX(r) + colW / 2, top - 14, '800 14px ' + F, '#5b4bb7', 'center'));
+    x.strokeStyle = '#9aa3d6'; x.lineWidth = 2.5; x.lineJoin = 'round';
+    for (let r = 1; r < R; r++) B[r].forEach((_, i) => {
+      const x1 = colX(r - 1) + colW, mx = x1 + gap / 2, y1 = yc(r - 1, 2 * i), y2 = yc(r - 1, 2 * i + 1), yp = yc(r, i);
+      x.beginPath(); x.moveTo(x1, y1); x.lineTo(mx, y1); x.lineTo(mx, y2); x.lineTo(x1, y2); x.moveTo(mx, yp); x.lineTo(colX(r), yp); x.stroke();
+    });
+    const fx = colX(R - 1) + colW, fy = yc(R - 1, 0);
+    x.beginPath(); x.moveTo(fx, fy); x.lineTo(colX(R), fy); x.stroke();
+    B.forEach((rnd, r) => rnd.forEach((m, i) => {
+      const bx = colX(r), by = yc(r, i) - boxH / 2;
+      x.save(); x.shadowColor = 'rgba(19,35,91,.12)'; x.shadowBlur = 12; x.shadowOffsetY = 3; rr(bx, by, colW, boxH, 12); x.fillStyle = '#fff'; x.fill(); x.restore();
+      rr(bx, by, colW, boxH, 12); x.strokeStyle = r === R - 1 ? '#f5b301' : '#d6dbeb'; x.lineWidth = r === R - 1 ? 2.5 : 1.5; x.stroke();
+      const meta = m.mm ? `#${m.mm.no} · ${when(m.mm.when)}` : '';
+      T(m.tag, bx + 12, by + 15, '800 12px ' + F, '#5b4bb7'); T(meta, bx + colW - 12, by + 15, '500 11px ' + F, '#8a90ad', 'right', colW - 80);
+      const row = (name, sc, pen, won, yy) => {
+        if (won){ x.fillStyle = '#e3f6ea'; x.fillRect(bx + 6, yy - 13, colW - 12, 26); }
+        const ph = /^(Winner|Group|TBD|Bye)/.test(name) && !(S.ko && m.mm);
+        T(name, bx + 12, yy, (won ? '800 ' : ph ? 'italic 500 ' : '600 ') + '15px ' + F, won ? '#1f7a45' : ph ? '#6b7391' : '#1b2343', 'left', colW - 70);
+        if (sc != null) T(sc + (pen != null ? ` (${pen})` : ''), bx + colW - 12, yy, '800 15px ' + F, won ? '#1f7a45' : '#13235b', 'right');
+      };
+      const tied = m.hs != null && m.hs === m.as && m.ph != null;
+      row(m.h, m.hs, tied ? m.ph : null, m.win === 'h', by + 42); 
+      x.fillStyle = '#eef0f6'; x.fillRect(bx + 10, by + 57, colW - 20, 1);
+      row(m.a, m.as, tied ? m.pa : null, m.win === 'a', by + 72);
+    }));
+    const cx = colX(R), cw = Math.min(champW - 10, W - M - cx);
+    x.save(); x.shadowColor = 'rgba(245,179,1,.35)'; x.shadowBlur = 18; rr(cx, fy - 60, cw, 120, 16);
+    const cg = x.createLinearGradient(cx, fy - 60, cx + cw, fy + 60); cg.addColorStop(0, '#fbbf24'); cg.addColorStop(1, '#f97316'); x.fillStyle = cg; x.fill(); x.restore();
+    T('🏆', cx + cw / 2, fy - 28, '34px ' + F, '#fff', 'center');
+    T('CHAMPION', cx + cw / 2, fy + 6, '800 14px ' + F, '#4a2a00', 'center');
+    T(B.champ || '?', cx + cw / 2, fy + 32, '800 18px ' + F, '#1b1033', 'center', cw - 20);
+    const pd = podium();
+    T('🥈 ' + (pd.runner != null ? tname(pd.runner) : '1st Runner-up'), cx + 6, fy + 90, '700 15px ' + F, '#3b4675', 'left', cw);
+    T('🥉 ' + (pd.third != null ? tname(pd.third) : '2nd Runner-up (3rd place shoot-out)'), cx + 6, fy + 116, '700 15px ' + F, '#3b4675', 'left', cw);
+  }
+  T(`${S.name || ''}  ·  Fixture as of ${new Date().toLocaleString()}`, W / 2, H - 32, '500 14px ' + F, '#8a90ad', 'center');
+  return c;
+}
+
+const posterFile = () => (S.name || 'tournament').replace(/[^\w\- ]+/g, '').trim() + ' - fixture.png';
+const posterBlob = () => new Promise(r => drawPoster().toBlob(r, 'image/png'));
+async function downloadPoster(){
+  try { const b = await posterBlob(), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = posterFile(); a.click(); }
+  catch(e){ alert('Could not create the image: ' + e.message); }
+}
+async function sharePoster(){
+  const url = location.href;
+  try {
+    if (navigator.canShare){
+      const b = await posterBlob(), f = new File([b], posterFile(), {type: 'image/png'});
+      if (navigator.canShare({files: [f]})) return await navigator.share({files: [f], title: S.name, text: S.name + ' – tournament fixture: ' + url});
+    }
+    if (navigator.share) return await navigator.share({title: S.name, text: S.name + ' – tournament fixture', url});
+    await navigator.clipboard.writeText(url); alert('Link copied:\n' + url);
+  } catch(e){
+    if (e.name === 'AbortError') return;
+    try { await navigator.clipboard.writeText(url); alert('Link copied:\n' + url); } catch(_){ prompt('Copy this link:', url); }
+  }
+}
+function printPoster(){
+  try {
+    const src = drawPoster().toDataURL('image/png'), w = window.open('', '_blank');
+    if (!w) return alert('Please allow pop-ups to print.');
+    w.document.write(`<!doctype html><html><head><title>${esc(S.name)} – fixture</title><style>@page{margin:8mm}body{margin:0}img{width:100%}</style></head><body><img src="${src}"><script>setTimeout(function(){print()},400)<\/script></body></html>`);
+    w.document.close();
+  } catch(e){ alert(e.message); }
+}
+let posterSig = '', posterUrl = '';
+/* ---------- zoom viewer ---------- */
+let Z = {s: 1, fit: 1, x: 0, y: 0, w: 0, h: 0};
+function openZoom(){
+  if (!posterUrl) return;
+  const img = $('zImg'); $('zTitle').textContent = (S.name || 'Tournament') + ' – fixture';
+  img.onload = () => { Z.w = img.naturalWidth; Z.h = img.naturalHeight; zoomFit(); };
+  img.src = posterUrl; $('zoom').classList.remove('hidden'); document.body.style.overflow = 'hidden';
+}
+function closeZoom(){ $('zoom').classList.add('hidden'); document.body.style.overflow = sheet ? 'hidden' : ''; }
+function zApply(){
+  const a = $('zArea').getBoundingClientRect(), W = Z.w * Z.s, H = Z.h * Z.s;
+  Z.x = W <= a.width ? (a.width - W) / 2 : Math.min(0, Math.max(a.width - W, Z.x));
+  Z.y = H <= a.height ? (a.height - H) / 2 : Math.min(0, Math.max(a.height - H, Z.y));
+  $('zImg').style.transform = `translate(${Z.x}px,${Z.y}px) scale(${Z.s})`;
+  $('zPct').textContent = Math.round(Z.s / Z.fit * 100) + '%';
+}
+function zoomFit(){ const a = $('zArea').getBoundingClientRect(); Z.fit = Z.s = Math.min(a.width / Z.w, a.height / Z.h); Z.x = Z.y = 0; zApply(); }
+function zoomAt(f, cx, cy){
+  const a = $('zArea').getBoundingClientRect(); cx = cx ?? a.width / 2; cy = cy ?? a.height / 2;
+  const ns = Math.min(Z.fit * 8, Math.max(Z.fit, Z.s * f)), k = ns / Z.s;
+  Z.x = cx - (cx - Z.x) * k; Z.y = cy - (cy - Z.y) * k; Z.s = ns; zApply();
+}
+const zoomBy = f => zoomAt(f);
+(function(){
+  const area = () => $('zArea'), pts = new Map(); let last = null, pinch = null, tapT = 0;
+  document.addEventListener('DOMContentLoaded', () => {});
+  setTimeout(() => {
+    const el = area();
+    el.addEventListener('wheel', e => { e.preventDefault(); const r = el.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top); }, {passive: false});
+    el.addEventListener('pointerdown', e => {
+      el.setPointerCapture(e.pointerId); pts.set(e.pointerId, {x: e.clientX, y: e.clientY});
+      if (pts.size === 1){
+        last = {x: e.clientX, y: e.clientY};
+        const now = Date.now();
+        if (now - tapT < 300){ const r = el.getBoundingClientRect(); Z.s > Z.fit * 1.05 ? zoomFit() : zoomAt(2.5, e.clientX - r.left, e.clientY - r.top); tapT = 0; } else tapT = now;
+      }
+      if (pts.size === 2){ const [a, b] = [...pts.values()]; pinch = {d: Math.hypot(a.x - b.x, a.y - b.y), s: Z.s}; }
+    });
+    el.addEventListener('pointermove', e => {
+      if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, {x: e.clientX, y: e.clientY});
+      if (pts.size === 2 && pinch){
+        const [a, b] = [...pts.values()], r = el.getBoundingClientRect(), d = Math.hypot(a.x - b.x, a.y - b.y);
+        zoomAt((pinch.s * d / pinch.d) / Z.s, (a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top);
+      } else if (pts.size === 1 && last){ Z.x += e.clientX - last.x; Z.y += e.clientY - last.y; last = {x: e.clientX, y: e.clientY}; zApply(); }
+    });
+    const end = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) last = null; else { const v = [...pts.values()][0]; last = {x: v.x, y: v.y}; } };
+    el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+    addEventListener('resize', () => { if (!$('zoom').classList.contains('hidden')) zoomFit(); });
+  }, 0);
+})();
+function vPoster(all){
+  if (!S.groups.length) return '<div class="empty">The fixture has not been published yet.</div>';
+  const sig = JSON.stringify([S.name, S.teams, S.matches, S.ko, S.order, S.schedOv, S.sched, S.qualOv]);
+  if (sig !== posterSig){ try { posterUrl = drawPoster().toDataURL('image/png'); posterSig = sig; } catch(e){ console.warn(e); posterUrl = ''; } }
+  return `<div class="pact"><b>Tournament fixture</b><span class="mut2">Group matches in tables, knockout as a flow chart.</span>
+      <span class="pbtns"><button class="chip on" onclick="downloadPoster()">⬇️ Download image</button>
+      <button class="chip" onclick="sharePoster()">🔗 Share</button><button class="chip" onclick="printPoster()">🖨️ Print / PDF</button></span></div>
+    ${posterUrl ? `<div class="pthumb" onclick="openZoom()"><img class="posterImg" src="${posterUrl}" alt="Tournament fixture"><span class="ptap">🔍 Tap to open</span></div>` : '<div class="empty">Could not draw the fixture.</div>'}`;
+}
+function vFull(all){
+  if (!S.groups.length) return '<div class="empty">The fixture has not been published yet.</div>';
+  const gm = all.filter(m => !m.ko);
+  const groups = `<div class="ffgroups">${S.groups.map(g => `<div class="ffg"><div class="ffgh">GROUP ${esc(g)}</div>
+    ${S.teams.filter(t => t.group === g).map(t => `<button class="fft" onclick="openTeam(${t.id})">${crest(t.id)}<span>${esc(t.name)}</span></button>`).join('')}</div>`).join('')}</div>`;
+  let cur = null, rows = '';
+  gm.forEach(m => {
+    const dk = m.when.toDateString();
+    if (dk !== cur){ cur = dk; rows += `<tr class="ffday"><td colspan="6">${fmtDay(m.when)}</td></tr>`; }
+    const w = side(m), sc = m.hs != null && m.as != null;
+    rows += `<tr class="ffr" onclick="openMatch('${m.key}')"><td><span class="ffn">${m.no}</span></td><td class="fftime">${m.live ? `<span class="pill live"><span class="dot"></span><b data-clock="${m.key}">${esc(clockTxt(m.key))}</b></span>` : fmtTime(m.when)}</td>
+      <td class="ffgrp">${esc(m.group)}</td>
+      <td class="ffh ${w === 'h' ? 'w' : w === 'a' ? 'l' : ''}">${esc(tname(m.home))} ${crest(m.home)}</td>
+      <td class="ffs">${sc ? `${m.hs} – ${m.as}` : 'vs'}</td>
+      <td class="ffa ${w === 'a' ? 'w' : w === 'h' ? 'l' : ''}">${crest(m.away)} ${esc(tname(m.away))}</td></tr>`;
+  });
+  const pd = podium();
+  return `<div class="ffsec"><h2>Groups</h2>${groups}</div>
+    <div class="ffsec"><h2>Group stage</h2><div class="box"><table class="fftable">${rows || '<tr><td>No matches yet.</td></tr>'}</table></div></div>
+    <div class="ffsec"><h2>Knockout stage</h2>${vBracket(all).replace(podiumHtml(pd), '')}</div>
+    ${pd.champ != null ? `<div class="ffsec"><h2>Final standings</h2>${podiumHtml(pd)}</div>` : ''}
+    <p class="legend" style="text-align:center;border:0">Tap any match or team for details.</p>`;
+}
+function teamRow(id){ const g = team(id)?.group; return g ? standings(g).find(r => r.id === id) : null; }
+function vTeams(){
+  if (!S.teams.length) return '<div class="empty">No teams yet.</div>';
+  return `<div class="tgrid">${S.teams.slice().sort((a, b) => a.name.localeCompare(b.name)).map(t => { const r = teamRow(t.id) || {P: 0, W: 0, D: 0, L: 0, Pts: 0};
+    return `<button class="tc" onclick="openTeam(${t.id})">${crest(t.id)}<span><b>${esc(t.name)}</b><small>Group ${esc(t.group)} · ${r.Pts} pts · ${r.W}W ${r.D}D ${r.L}L</small></span></button>`; }).join('')}</div>`;
+}
+function vStats(){
+  const sc = {}, cd = {};
+  Object.values(S.goals || {}).flat().filter(g => g.player && g.type !== 'Own goal').forEach(g => { const k = g.player.toLowerCase() + '|' + g.team; (sc[k] = sc[k] || {p: g.player, t: g.team, n: 0}).n++; });
+  Object.values(S.cards || {}).flat().filter(c => c.player).forEach(c => { const k = c.player.toLowerCase() + '|' + c.team; const o = cd[k] = cd[k] || {p: c.player, t: c.team, y: 0, r: 0}; c.color === 'Red' ? o.r++ : o.y++; });
+  const top = Object.values(sc).sort((a, b) => b.n - a.n || a.p.localeCompare(b.p)).slice(0, 15);
+  const disc = Object.values(cd).sort((a, b) => b.r - a.r || b.y - a.y).slice(0, 15);
+  const goals = Object.values(S.goals || {}).flat().length, played = allMatches().filter(m => m.done).length;
+  return `<div class="sgrid">
+    <div class="box"><h3>⚽ TOP SCORERS</h3>${top.length ? `<ul class="list">${top.map((x, i) => `<li><span class="rk">${i + 1}</span>${crest(x.t)}<span><b>${esc(x.p)}</b><br><small style="color:var(--mut)">${esc(tname(x.t))}</small></span><span class="v">${x.n}</span></li>`).join('')}</ul>` : '<p class="legend">No goals yet.</p>'}</div>
+    <div class="box"><h3>🟨 DISCIPLINE</h3>${disc.length ? `<ul class="list">${disc.map((x, i) => `<li><span class="rk">${i + 1}</span>${crest(x.t)}<span><b>${esc(x.p)}</b><br><small style="color:var(--mut)">${esc(tname(x.t))}</small></span><span class="v">🟨 ${x.y} · 🟥 ${x.r}</span></li>`).join('')}</ul>` : '<p class="legend">No cards yet.</p>'}</div>
+    <div class="box"><h3>📊 TOURNAMENT</h3><ul class="list"><li>Matches played<span class="v">${played}</span></li><li>Goals<span class="v">${goals}</span></li><li>Goals per match<span class="v">${played ? (goals / played).toFixed(1) : '–'}</span></li></ul></div></div>`;
+}
+
+/* ---------- match & team sheets ---------- */
+function openMatch(k){ sheet = {type: 'm', key: k}; renderSheet(); $('sheet').classList.remove('hidden'); document.body.style.overflow = 'hidden'; }
+function openTeam(id){ sheet = {type: 't', id}; renderSheet(); $('sheet').classList.remove('hidden'); document.body.style.overflow = 'hidden'; }
+function closeSheet(){ sheet = null; $('sheet').classList.add('hidden'); document.body.style.overflow = ''; }
+document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!$('zoom').classList.contains('hidden')) closeZoom(); else closeSheet(); });
+function renderSheet(){
+  if (!sheet || !S) return;
+  if (sheet.type === 't') return teamSheet();
+  const m = allMatches().find(x => x.key === sheet.key); if (!m){ closeSheet(); return; }
+  const tn = (id, ph) => !m.ready || id === undefined ? (ph || 'TBD') : tname(id);
+  const status = m.live ? `<span class="pill live"><span class="dot"></span>LIVE <b data-clock="${m.key}">${esc(clockTxt(m.key))}</b></span>` : m.done ? 'Full time' : `${fmtDay(m.when)} · ${fmtTime(m.when)}`;
+  const ev = [];
+  ((S.goals || {})[m.key] || []).forEach(g => ev.push({...g, ic: '⚽', tx: g.type === 'Own goal' ? 'Own goal' : g.type === 'Penalty' ? 'Penalty' : ''}));
+  ((S.cards || {})[m.key] || []).forEach(c => ev.push({...c, ic: c.y2 ? '<span class="y2"></span>' : c.color === 'Red' ? '🟥' : '🟨', tx: c.y2 ? 'Second yellow' : ''}));
+  ev.sort((a, b) => (a.min ?? 999) - (b.min ?? 999) || (a.plus || 0) - (b.plus || 0));
+  const line = e => { const t = `${e.ic} <b>${esc(e.player || 'TBC')}</b>${e.tx ? ` <small style="color:var(--mut)">${e.tx}</small>` : ''}`;
+    return `<div class="ev"><div class="l">${e.team === m.home ? t : ''}</div><div class="mn">${fmtMin(e) || '–'}</div><div class="r">${e.team === m.away ? t : ''}</div></div>`; };
+  const sh = m.ko ? ((S.ko.results || {})[m.key.slice(1)] || {}).shoot : null;
+  const kick = (side, i) => { const k = (sh[side] || [])[i]; return !k || k.scored == null ? '' : `${k.scored ? '✅' : '❌'} ${esc(k.player || '')}`; };
+  const shootRows = sh ? Array.from({length: Math.max((sh.home || []).length, (sh.away || []).length)}, (_, i) => `<div class="ev"><div class="l">${kick('home', i)}</div><div class="mn">${i + 1}</div><div class="r">${kick('away', i)}</div></div>`).join('') : '';
+  $('sheetBody').innerHTML = `<div class="shead"><div class="stg">${esc(m.label || m.stage)} · Match ${m.no}</div>
+      <div class="sboard"><div class="t">${crest(m.ready ? m.home : null)}${esc(tn(m.home, m.phH))}</div>
+        <div class="big">${m.hs != null && m.as != null ? `${m.hs} – ${m.as}` : 'vs'}</div>
+        <div class="t">${crest(m.ready ? m.away : null)}${esc(tn(m.away, m.phA))}</div></div>
+      <div class="sstat">${status}</div>
+      ${m.ph != null && m.pa != null && m.hs === m.as ? `<div class="sstat">Penalties ${m.ph} – ${m.pa}</div>` : ''}
+      ${m.toss != null && m.hs === m.as ? `<div class="sstat">🪙 ${esc(tname(m.toss))} won by toss</div>` : ''}</div>
+    <div class="sbody"><div class="sec">Match events</div>
+      <div class="tl">${ev.length ? ev.map(line).join('') : '<div class="legend" style="border:0">No events yet.</div>'}</div>
+      ${shootRows ? `<div class="sec">Penalty shoot-out</div><div class="tl">${shootRows}</div>` : ''}
+      ${m.ready ? `<div class="sec">Teams</div><div class="tgrid">${[m.home, m.away].map(id => `<button class="tc" onclick="openTeam(${id})">${crest(id)}<span><b>${esc(tname(id))}</b><small>View team & squad</small></span></button>`).join('')}</div>` : ''}</div>`;
+}
+function teamSheet(){
+  const openNow = [...document.querySelectorAll('#sheetBody details.acc')].map(d => d.open);
+  const t = team(sheet.id); if (!t){ closeSheet(); return; }
+  const r = teamRow(t.id) || {P: 0, W: 0, D: 0, L: 0, GF: 0, GA: 0, Pts: 0};
+  const sq = (SQ.find(x => x.team === t.name && (x.tid === TID || (!x.tid && TID === 'main'))) || {}).players || [];
+  const ms = allMatches().filter(m => m.ready && (m.home === t.id || m.away === t.id));
+  $('sheetBody').innerHTML = `<div class="shead"><div class="stg">Group ${esc(t.group)}</div>
+      <div style="display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:10px">${crest(t.id).replace('class="crest"', 'class="crest" style="width:64px;height:64px;font-size:1.2rem"')}<div style="font-size:1.5rem;font-weight:800">${esc(t.name)}</div></div>
+      <div class="sstat">P ${r.P} · W ${r.W} · D ${r.D} · L ${r.L} · Goals ${r.GF}:${r.GA} · <b>${r.Pts} pts</b></div></div>
+    <div class="sbody">
+      <details class="acc"><summary><span>📅 Matches</span><span class="cnt">${ms.length}</span></summary>
+        <div class="accb"><div class="grid">${ms.map(card).join('') || '<div class="empty">No matches yet.</div>'}</div></div></details>
+      <details class="acc"><summary><span>👥 Squad</span><span class="cnt">${sq.length}</span></summary>
+        <div class="accb">${sq.length ? `<div class="box"><ul class="list squad">${sq.map(p => { const mm = String(p).match(/^\s*(\d+)\s+(.*)$/); return `<li><span class="no">${mm ? mm[1] : ''}</span>${esc(mm ? mm[2] : p)}</li>`; }).join('')}</ul></div>` : '<p class="legend" style="border:0">Squad not published yet.</p>'}</div></details></div>`;
+  if (sheet && sheet.keep === sheet.id) document.querySelectorAll('#sheetBody details.acc').forEach((d, i) => d.open = !!openNow[i]);
+  sheet.keep = sheet.id;
+}
+init();
+</script>
+</body>
+</html>
